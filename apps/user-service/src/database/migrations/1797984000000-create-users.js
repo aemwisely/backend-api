@@ -7,12 +7,15 @@ module.exports = class CreateUsers1797984000000 {
   async up(queryRunner) {
     await queryRunner.query(`
       CREATE TABLE "users" (
-        "id" uuid NOT NULL,
-        "email" character varying(254) NOT NULL,
-        "name" character varying(100) NOT NULL,
-        "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
-        CONSTRAINT "pk_users" PRIMARY KEY ("id"),
-        CONSTRAINT "uq_users_email" UNIQUE ("email")
+        "id" serial primary key,
+        "created_at" timestamptz default current_timestamp,
+        "updated_at" timestamptz default current_timestamp,
+        "deleted_at" timestamptz null,
+        "email" varchar(255) NOT NULL,
+        "first_name" varchar(255) NOT NULL,
+        "last_name" varchar(255) NULL,
+        "password" varchar(255) NOT NULL,
+        "is_active" boolean default false
       )
     `);
   }
