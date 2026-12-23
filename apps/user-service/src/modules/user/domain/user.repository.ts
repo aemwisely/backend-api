@@ -1,8 +1,18 @@
-import { User } from './user';
+import type { CommonFilter } from '@app/contracts';
+import { User, UserChanges } from './user';
 
 // Port. An abstract class (not an interface) so it also works as the DI token.
 export abstract class UserRepository {
   /** @throws AppError (user.emailTaken) when the email is already taken */
   abstract create(user: User): Promise<void>;
+  /** Newest first, with the total count. Returns every user when filter.pagination is false. */
+  abstract queryUserPagination(filter: CommonFilter): Promise<[User[], number]>;
   abstract findById(id: string): Promise<User | null>;
+  /**
+   * Writes only the given fields. Returns null when the user does not exist.
+   * @throws AppError (user.emailTaken) when the email is already taken
+   */
+  abstract update(id: string, changes: UserChanges): Promise<User | null>;
+  /** Returns false when the user does not exist. */
+  abstract delete(id: string): Promise<boolean>;
 }

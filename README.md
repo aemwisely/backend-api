@@ -104,8 +104,15 @@ curl -X POST http://127.0.0.1:3000/api/v1/users \
   -H 'content-type: application/json' \
   -d '{"email":"ann@example.com","name":"Ann"}'
 
+curl 'http://127.0.0.1:3000/api/v1/users?page=1&limit=10'
 curl http://127.0.0.1:3000/api/v1/users/<id>
+curl -X PATCH http://127.0.0.1:3000/api/v1/users/<id> \
+  -H 'content-type: application/json' \
+  -d '{"name":"Anna"}'
+curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
 ```
+
+- `GET /users` รับ `page` (1), `limit` (10, สูงสุด 100) และ `pagination` (true) ตอบ `{ result, count, page, limit, page_count }` ถ้า `pagination=false` จะคืนทุกแถว
 
 - ทุก endpoint ขึ้นต้นด้วย `/api/v1` ถ้าต้องการ version อื่นให้ใส่ `@Version('2')` ที่ method หรือ `@Controller({ path, version: '2' })`
 - Swagger UI: http://127.0.0.1:3000/api/v1/docs (JSON: `/api/v1/docs-json`)

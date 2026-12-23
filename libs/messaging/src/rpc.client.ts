@@ -11,6 +11,8 @@ export class RpcClient {
     try {
       return await firstValueFrom(
         this.client.send<TResult>(pattern, data).pipe(timeout(RPC_TIMEOUT_MS)),
+        // A void handler replies without a value; that is a success, not an EmptyError.
+        { defaultValue: undefined as TResult },
       );
     } catch (error) {
       throw this.toAppError(pattern, error);
