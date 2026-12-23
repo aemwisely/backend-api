@@ -22,6 +22,7 @@ export class LoginUseCase {
       UserPatterns.verifyCredentials,
       input,
     );
+
     return {
       access_token: await this.jwt.signAsync({}, { subject: id }),
       token_type: 'Bearer',
