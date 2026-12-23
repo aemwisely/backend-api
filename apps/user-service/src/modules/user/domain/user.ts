@@ -50,7 +50,7 @@ export class User {
     };
   }
 
-  private static normalizeEmail(email: string): string {
+  static normalizeEmail(email: string): string {
     return email.trim().toLowerCase();
   }
 

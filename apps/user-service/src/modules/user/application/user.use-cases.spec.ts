@@ -1,4 +1,3 @@
-import { scryptSync } from 'node:crypto';
 import { Errors } from '@app/common';
 import { CommonFilter } from '@app/contracts';
 import { User } from '../domain/user';
@@ -7,7 +6,9 @@ import { CreateUserUseCase } from './create-user.use-case';
 import { DeleteUserUseCase } from './delete-user.use-case';
 import { GetUserUseCase } from './get-user.use-case';
 import { ListUsersUseCase } from './list-users.use-case';
+import { hashPassword, verifyPassword } from './password';
 import { UpdateUserUseCase } from './update-user.use-case';
+import { VerifyCredentialsUseCase } from './verify-credentials.use-case';
 
 describe('User use cases', () => {
   const user = new User(
@@ -25,6 +26,7 @@ describe('User use cases', () => {
   const repository = {
     create: jest.fn<Promise<void>, [User, string]>(),
     queryUserPagination: jest.fn(),
+    findCredentialsByEmail: jest.fn(),
     findById: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
@@ -51,15 +53,10 @@ describe('User use cases', () => {
 
     const [stored, passwordHash] = repository.create.mock.calls[0];
     expect(stored).toBe(created);
-    const [, N, r, p, salt, hash] = passwordHash.split('$');
-    expect(
-      scryptSync('secret-123', Buffer.from(salt, 'base64'), 32, {
-        N: Number(N),
-        r: Number(r),
-        p: Number(p),
-        maxmem: 64 * 1024 ** 2,
-      }).toString('base64'),
-    ).toBe(hash);
+    expect(passwordHash).not.toContain('secret-123');
+    await expect(verifyPassword('secret-123', passwordHash)).resolves.toBe(
+      true,
+    );
   });
 
   it('rejects a blank name without storing', async () => {
@@ -116,5 +113,28 @@ describe('User use cases', () => {
 
     await expect(deleteUser.execute(user.id)).resolves.toBeUndefined();
     await expect(deleteUser.execute('missing')).rejects.toMatchObject(notFound);
+  });
+
+  it('verifies credentials, with one error for every mismatch', async () => {
+    const verify = new VerifyCredentialsUseCase(repository);
+    const invalid = { errorCode: Errors.auth.invalidCredentials };
+    const passwordHash = await hashPassword('secret-123');
+    repository.findCredentialsByEmail
+      .mockResolvedValueOnce({ user, passwordHash })
+      .mockResolvedValueOnce({ user, passwordHash })
+      .mockResolvedValueOnce(null);
+
+    await expect(verify.execute(' A@Example.com', 'secret-123')).resolves.toBe(
+      user,
+    );
+    expect(repository.findCredentialsByEmail).toHaveBeenCalledWith(
+      'a@example.com',
+    );
+    await expect(verify.execute(user.email, 'wrong')).rejects.toMatchObject(
+      invalid,
+    );
+    await expect(verify.execute('no@x.co', 'secret-123')).rejects.toMatchObject(
+      invalid,
+    );
   });
 });

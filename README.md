@@ -4,6 +4,7 @@ NestJS monorepo แบบ Microservices: TypeORM, PostgreSQL, RabbitMQ, Hexagona
 
 ```
 HTTP ──> api-gateway ──RabbitMQ (request/reply)──> user-service ──> PostgreSQL
+HTTP ──> api-gateway ──RabbitMQ──> auth-service ──RabbitMQ──> user-service   (login)
 ```
 
 ## โครงสร้าง
@@ -13,6 +14,9 @@ apps/
   api-gateway/src/
     common/filters/            HttpErrorFilter
     modules/user/              HTTP endpoint, เรียก user-service ผ่าน queue
+    modules/auth/              login และ JWKS (public key)
+  auth-service/src/
+    modules/auth/              ออก access token (ที่เดียวที่ถือ private key) ไม่มี database
   user-service/src/
     database/                  data-source ของ TypeORM CLI และ migrations (JavaScript)
     modules/user/
@@ -22,6 +26,7 @@ apps/
       presentation/            adapter: RabbitMQ message handler
       user.module.ts           ผูก port เข้ากับ adapter
 libs/
+  auth/        JwtAuthModule, @Public(), ตัวเลือก sign / verify ของ JWT
   common/      AppError และทะเบียน error_code (TypeScript ล้วน)
   contracts/   ชื่อ queue, message pattern, DTO ที่ใช้ร่วมกันระหว่าง app
   database/    DatabaseModule.forRoot(), databaseOptions() (อ่าน DB_*)
@@ -46,6 +51,18 @@ yarn install
 cp .env.example .env    # แล้วแก้ credential ให้ตรงกับเครื่องของคุณ
 ```
 
+สร้างคู่ key สำหรับ JWT ครั้งเดียว คำสั่งนี้ต่อท้ายไฟล์ `.env` ให้
+
+```bash
+KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048)
+{
+  echo
+  echo "JWT_PRIVATE_KEY=$(echo "$KEY" | base64 | tr -d '\n')"
+  echo "JWT_PUBLIC_KEY=$(echo "$KEY" | openssl pkey -pubout | base64 | tr -d '\n')"
+} >> .env
+unset KEY
+```
+
 เลือกอย่างใดอย่างหนึ่ง ทั้งสองแบบใช้ port 5432 / 5672 / 15672 จึงรันพร้อมกันไม่ได้
 
 - **ใช้ PostgreSQL และ RabbitMQ ที่รันอยู่แล้ว:** สร้าง database แล้วใส่ค่า `DB_*` และ `RABBITMQ_URL` ของคุณใน `.env`
@@ -54,7 +71,8 @@ cp .env.example .env    # แล้วแก้ credential ให้ตรงก
 ```bash
 yarn migration:run
 yarn start:dev user-service     # terminal 1
-yarn start:dev api-gateway      # terminal 2
+yarn start:dev auth-service     # terminal 2
+yarn start:dev api-gateway      # terminal 3
 ```
 
 ถ้าเครื่อง Apple Silicon ตั้ง `DOCKER_DEFAULT_PLATFORM=linux/amd64` ไว้ RabbitMQ จาก compose จะ start ไม่ขึ้น ให้ `unset DOCKER_DEFAULT_PLATFORM` ก่อน
@@ -74,6 +92,10 @@ DB_DATABASE=idea
 # RabbitMQ: amqp://<user>:<password>@<host>:<port>/<vhost>
 RABBITMQ_URL=amqp://app:app@127.0.0.1:5672/app
 
+# JWT: RSA PEM ที่ encode เป็น base64 บรรทัดเดียว (วิธีสร้างอยู่ในหัวข้อ "เริ่มใช้งาน")
+JWT_PRIVATE_KEY=
+JWT_PUBLIC_KEY=
+
 # api-gateway
 PORT=3000
 
@@ -90,11 +112,14 @@ LOG_PRETTY=true
 | `DB_PASSWORD` | user-service, migration | ใช่ |
 | `DB_DATABASE` | user-service, migration | ใช่ |
 | `RABBITMQ_URL` | ทุก app | ใช่ |
+| `JWT_PRIVATE_KEY` | auth-service เท่านั้น | ใช่ |
+| `JWT_PUBLIC_KEY` | api-gateway และทุก app ที่ตรวจ token | ใช่ |
 | `PORT` | api-gateway | ไม่ (3000) |
 | `LOG_LEVEL` | ทุก app | ไม่ (info) |
 | `LOG_PRETTY` | ทุก app | ไม่ (JSON) ตั้ง `true` เฉพาะ local |
 
 - `DB_PASSWORD` ใส่ค่าตรง ๆ ในเครื่องหมายคำพูด ไม่ต้อง encode
+- ตอน deploy ห้ามใส่ `JWT_PRIVATE_KEY` ให้ app อื่นนอกจาก auth-service ใครถือ key นี้ออก token แทน user คนไหนก็ได้
 - user / password ใน `RABBITMQ_URL` ต้อง URL-encode อักขระพิเศษ เช่น `@` เป็น `%40`, `!` เป็น `%21`
 
 ## ลองเรียก API
@@ -104,12 +129,18 @@ curl -X POST http://127.0.0.1:3000/api/v1/users \
   -H 'content-type: application/json' \
   -d '{"email":"ann@example.com","first_name":"Ann","last_name":"Lee","password":"change-me-123"}'
 
-curl 'http://127.0.0.1:3000/api/v1/users?page=1&limit=10'
-curl http://127.0.0.1:3000/api/v1/users/<id>
-curl -X PATCH http://127.0.0.1:3000/api/v1/users/<id> \
+curl -X POST http://127.0.0.1:3000/api/v1/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"ann@example.com","password":"change-me-123"}'
+# { "access_token": "...", "token_type": "Bearer", "expires_in": 3600 }
+
+AUTH='authorization: Bearer <access_token>'
+curl -H "$AUTH" 'http://127.0.0.1:3000/api/v1/users?page=1&limit=10'
+curl -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>
+curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id> \
   -H 'content-type: application/json' \
   -d '{"first_name":"Anna"}'
-curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
+curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204
 ```
 
 - `GET /users` รับ `page` (1), `limit` (10, สูงสุด 100) และ `pagination` (true) ตอบ `{ result, count, page, limit, page_count }` ถ้า `pagination=false` จะคืนทุกแถว
@@ -118,6 +149,36 @@ curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
 
 - ทุก endpoint ขึ้นต้นด้วย `/api/v1` ถ้าต้องการ version อื่นให้ใส่ `@Version('2')` ที่ method หรือ `@Controller({ path, version: '2' })`
 - Swagger UI: http://127.0.0.1:3000/api/v1/docs (JSON: `/api/v1/docs-json`)
+
+## Authentication
+
+`POST /auth/login` คืน access token เป็น JWT (RS256) อายุ 1 ชั่วโมง ผู้ตรวจใช้แค่ public key จึงตรวจได้เองโดยไม่ต้องเรียก auth-service
+
+ทุก endpoint ของ api-gateway ต้องมี token ยกเว้นที่ใส่ `@Public()` (ตอนนี้คือ `POST /users`, login และ JWKS) endpoint ใหม่จึงถูกป้องกันเสมอ
+
+ค่าที่ผู้ตรวจต้องเช็ก: `alg` = `RS256`, `iss` = `auth-service`, `aud` = `idea` และ `exp` ส่วน `sub` คือ user id
+
+### ใช้ token ใน app อื่นของ monorepo นี้ (HTTP)
+
+ตั้ง `JWT_PUBLIC_KEY` แล้ว import `JwtAuthModule` จาก `@app/auth` ใน `AppModule` ครั้งเดียว อ่าน user id จาก `request.user.sub` (type `AuthenticatedRequest`)
+
+### ใช้ token ใน repo อื่น
+
+ชี้ library JWT ไปที่ JWKS: `GET /api/v1/auth/.well-known/jwks.json` ตัวอย่าง Node.js ที่ใช้ `jose`
+
+```ts
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const keys = createRemoteJWKSet(
+  new URL('http://127.0.0.1:3000/api/v1/auth/.well-known/jwks.json'),
+);
+const { payload } = await jwtVerify(token, keys, {
+  algorithms: ['RS256'],
+  issuer: 'auth-service',
+  audience: 'idea',
+});
+payload.sub; // user id
+```
 
 ## Error response
 
@@ -134,7 +195,7 @@ curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
 | `MM` | module |
 |---|---|
 | 00 | System (กลาง) |
-| 01 | Auth (จองไว้) |
+| 01 | Auth |
 | 02 | User |
 
 | `TT` | HTTP status |
@@ -149,6 +210,7 @@ curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
 | 54 | 504 |
 
 `DD` คือชนิดข้อมูล กำหนดแยกในแต่ละ module โดย `00` = ไม่เจาะจง
+Auth: `01` email / password, `02` access token
 User: `01` email, `02` first_name / last_name, `03` id, `04` password
 
 - เพิ่ม code ใหม่ที่ `libs/common/src/errors.ts` ที่เดียว แล้ว `throw new AppError(Errors.<module>.<name>, 'สาเหตุสำหรับ log')`
@@ -163,6 +225,7 @@ User: `01` email, `02` first_name / last_name, `03` id, `04` password
 yarn build              # build ทุก app
 yarn start:prod         # รัน api-gateway จาก dist
 yarn start:prod:user    # รัน user-service จาก dist
+yarn start:prod:auth    # รัน auth-service จาก dist
 yarn lint
 yarn test
 yarn migration:revert
@@ -187,4 +250,7 @@ migration ไม่รันอัตโนมัติตอน app start ต�
 ## ข้อจำกัดปัจจุบัน
 
 - RabbitMQ ใช้ auto-ack เหมาะกับ request/reply เท่านั้น ถ้าเพิ่ม event ต้องใช้ manual ack และ dead-letter queue
-- ยังไม่มี authentication, health check และ Dockerfile ของแต่ละ app
+- access token ยกเลิกก่อนหมดอายุไม่ได้ (รวมถึงหลังลบ user) และยังไม่มี refresh token / logout
+- ยังไม่มีการตรวจสิทธิ์: user ที่ login แล้วแก้หรือลบ user คนอื่นได้
+- login ไม่เช็ก `is_active` เพราะยังไม่มีวิธีเปิดใช้งาน user และยังไม่จำกัดจำนวนครั้งที่ลอง
+- ยังไม่มี health check และ Dockerfile ของแต่ละ app

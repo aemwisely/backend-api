@@ -18,6 +18,7 @@ export const UserPatterns = {
   findById: 'user.find-by-id',
   update: 'user.update',
   delete: 'user.delete',
+  verifyCredentials: 'user.verify-credentials',
 } as const;
 
 // `context` tells the validation pipe which error_code a failed field maps to.

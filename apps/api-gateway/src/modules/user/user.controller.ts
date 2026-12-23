@@ -18,6 +18,7 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '@app/auth';
 import { AppError, Errors } from '@app/common';
 import {
   CommonFilter,
@@ -38,6 +39,7 @@ const userIdPipe = new ParseUUIDPipe({
 export class UserController {
   constructor(private readonly users: RpcClient) {}
 
+  @Public()
   @Post()
   @ApiCreatedResponse({ type: UserResponse })
   async create(@Body() dto: CreateUserDto): Promise<UserResponse> {

@@ -32,6 +32,17 @@ export class TypeOrmUserRepository extends UserRepository {
     return [data.map((row) => this.toDomain(row)), count];
   }
 
+  async findCredentialsByEmail(
+    email: string,
+  ): Promise<{ user: User; passwordHash: string } | null> {
+    const row = await this.orm
+      .createQueryBuilder('u')
+      .addSelect('u.password')
+      .where('u.email = :email', { email })
+      .getOne();
+    return row && { user: this.toDomain(row), passwordHash: row.password };
+  }
+
   async findById(id: string): Promise<User | null> {
     const row = await this.orm.findOneBy({ id });
     return row && this.toDomain(row);

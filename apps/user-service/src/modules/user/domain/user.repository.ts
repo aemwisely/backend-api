@@ -7,6 +7,10 @@ export abstract class UserRepository {
   abstract create(user: User, passwordHash: string): Promise<void>;
   /** Newest first, with the total count. Returns every user when filter.pagination is false. */
   abstract queryUserPagination(filter: CommonFilter): Promise<[User[], number]>;
+  /** Finds by normalized email. The only method that returns the password hash. */
+  abstract findCredentialsByEmail(
+    email: string,
+  ): Promise<{ user: User; passwordHash: string } | null>;
   abstract findById(id: string): Promise<User | null>;
   /**
    * Writes only the given fields. Returns null when the user does not exist.

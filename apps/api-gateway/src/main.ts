@@ -27,6 +27,8 @@ const bootstrap = async (): Promise<void> => {
     new DocumentBuilder()
       .setTitle('Backend API')
       .setVersion(API_VERSION)
+      .addBearerAuth()
+      .addSecurityRequirements('bearer')
       .build(),
   );
   SwaggerModule.setup(`${API_PREFIX}/v${API_VERSION}/docs`, app, document);

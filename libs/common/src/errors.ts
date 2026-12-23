@@ -26,7 +26,7 @@ type Type = (typeof ErrorType)[keyof typeof ErrorType];
 const code = (module: Module, type: Type, data: string): string =>
   `${module}${type.code}${data}`;
 
-const { System, User } = ErrorModule;
+const { System, Auth, User } = ErrorModule;
 
 // The single registry of every error_code.
 export const Errors = {
@@ -36,6 +36,12 @@ export const Errors = {
     internal: code(System, ErrorType.Internal, '00'),
     unavailable: code(System, ErrorType.Unavailable, '00'),
     timeout: code(System, ErrorType.Timeout, '00'),
+  },
+  // data: 01 email or password, 02 access token
+  auth: {
+    invalidLogin: code(Auth, ErrorType.BadRequest, '01'),
+    invalidCredentials: code(Auth, ErrorType.Unauthorized, '01'),
+    invalidToken: code(Auth, ErrorType.Unauthorized, '02'),
   },
   // data: 01 email, 02 first or last name, 03 id, 04 password
   user: {

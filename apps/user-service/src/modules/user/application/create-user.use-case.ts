@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { User } from '../domain/user';
 import { UserRepository } from '../domain/user.repository';
-import { hashPassword } from './hash-password';
+import { hashPassword } from './password';
 
 export interface CreateUserInput {
   email: string;
