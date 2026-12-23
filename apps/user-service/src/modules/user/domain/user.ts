@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { AppError, Errors } from '@app/common';
+import { uuidv7 } from 'uuidv7';
 
 export interface UserChanges {
   email?: string;
@@ -16,7 +16,7 @@ export class User {
 
   static create(email: string, name: string): User {
     return new User(
-      randomUUID(),
+      uuidv7(),
       User.normalizeEmail(email),
       User.normalizeName(name),
       new Date(),

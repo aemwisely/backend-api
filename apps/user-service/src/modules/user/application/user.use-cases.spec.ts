@@ -30,6 +30,7 @@ describe('User use cases', () => {
     });
 
     expect(created).toMatchObject({ email: 'a@example.com', name: 'Ann' });
+    expect(created.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
     expect(repository.create).toHaveBeenCalledWith(created);
   });
 

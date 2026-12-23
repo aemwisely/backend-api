@@ -7,7 +7,7 @@ module.exports = class CreateUsers1797984000000 {
   async up(queryRunner) {
     await queryRunner.query(`
       CREATE TABLE "users" (
-        "id" serial primary key,
+        "id" uuid NOT NULL,
         "created_at" timestamptz default current_timestamp,
         "updated_at" timestamptz default current_timestamp,
         "deleted_at" timestamptz null,
@@ -15,7 +15,8 @@ module.exports = class CreateUsers1797984000000 {
         "first_name" varchar(255) NOT NULL,
         "last_name" varchar(255) NULL,
         "password" varchar(255) NOT NULL,
-        "is_active" boolean default false
+        "is_active" boolean default false,
+        CONSTRAINT "pk_users" PRIMARY KEY ("id")
       )
     `);
   }
