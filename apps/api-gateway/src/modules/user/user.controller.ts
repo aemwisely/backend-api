@@ -23,6 +23,8 @@ import { AppError, Errors, Permissions } from '@app/common';
 import {
   CommonFilter,
   CreateUserDto,
+  MenuResponse,
+  RolePatterns,
   UpdateUserDto,
   UserListResponse,
   UserPatterns,
@@ -31,7 +33,7 @@ import {
 import { RpcClient } from '@app/messaging';
 import type { AuthorizedRequest } from '../../common/access/access';
 import { RequirePermission } from '../../common/access/access.guard';
-import { userIdPipe } from '../../common/user-id.pipe';
+import { userIdPipe } from '../../common/id.pipe';
 
 @ApiTags('users')
 @Controller('users')
@@ -66,6 +68,13 @@ export class UserController {
       id: user.sub,
       include_system: access.isSystem,
     });
+  }
+
+  /** The menus to show the caller, each with the permissions the caller has on it. */
+  @Get('me/menus')
+  @ApiOkResponse({ type: [MenuResponse] })
+  async myMenus(@Req() { user }: AuthorizedRequest): Promise<MenuResponse[]> {
+    return this.users.send(RolePatterns.getUserMenus, user.sub);
   }
 
   @Get(':id')

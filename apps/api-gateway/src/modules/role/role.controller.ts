@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
 } from '@nestjs/common';
@@ -19,15 +20,17 @@ import {
 import { Permissions } from '@app/common';
 import {
   CreateRoleDto,
+  ModulePatterns,
+  ModuleResponse,
   RolePatterns,
   RoleResponse,
-  SetRolePermissionsDto,
+  SetModuleEnabledDto,
   SetUserRolesDto,
-  UserRolesResponse,
+  UpdateRoleDto,
 } from '@app/contracts';
 import { RpcClient } from '@app/messaging';
 import { RequirePermission } from '../../common/access/access.guard';
-import { userIdPipe } from '../../common/user-id.pipe';
+import { roleIdPipe, userIdPipe } from '../../common/id.pipe';
 
 @ApiTags('roles')
 @RequirePermission(Permissions.roleManage)
@@ -35,10 +38,20 @@ import { userIdPipe } from '../../common/user-id.pipe';
 export class RoleController {
   constructor(private readonly users: RpcClient) {}
 
-  @Get('permissions')
-  @ApiOkResponse({ type: [String] })
-  async listPermissions(): Promise<string[]> {
-    return this.users.send(RolePatterns.listPermissions, {});
+  /** Every module, also those switched off, with the permissions that a role can be given. */
+  @Get('modules')
+  @ApiOkResponse({ type: [ModuleResponse] })
+  async listModules(): Promise<ModuleResponse[]> {
+    return this.users.send(ModulePatterns.list, {});
+  }
+
+  @Patch('modules/:code')
+  @ApiOkResponse({ type: ModuleResponse })
+  async setModuleEnabled(
+    @Param('code') code: string,
+    @Body() dto: SetModuleEnabledDto,
+  ): Promise<ModuleResponse> {
+    return this.users.send(ModulePatterns.setEnabled, { ...dto, code });
   }
 
   @Get('roles')
@@ -53,38 +66,40 @@ export class RoleController {
     return this.users.send(RolePatterns.create, dto);
   }
 
-  @Put('roles/:name/permissions')
+  @Patch('roles/:role_id')
+  @ApiParam({ name: 'role_id', format: 'uuid' })
   @ApiOkResponse({ type: RoleResponse })
-  async setPermissions(
-    @Param('name') name: string,
-    @Body() dto: SetRolePermissionsDto,
+  async update(
+    @Param('role_id', roleIdPipe) id: string,
+    @Body() dto: UpdateRoleDto,
   ): Promise<RoleResponse> {
-    return this.users.send(RolePatterns.setPermissions, { ...dto, name });
+    return this.users.send(RolePatterns.update, { ...dto, id });
   }
 
-  @Delete('roles/:name')
+  @Delete('roles/:role_id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiParam({ name: 'role_id', format: 'uuid' })
   @ApiNoContentResponse()
-  async delete(@Param('name') name: string): Promise<void> {
-    await this.users.send<void>(RolePatterns.delete, name);
+  async delete(@Param('role_id', roleIdPipe) id: string): Promise<void> {
+    await this.users.send<void>(RolePatterns.delete, id);
   }
 
   @Get('users/:id/roles')
   @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiOkResponse({ type: UserRolesResponse })
+  @ApiOkResponse({ type: [RoleResponse] })
   async getUserRoles(
     @Param('id', userIdPipe) id: string,
-  ): Promise<UserRolesResponse> {
+  ): Promise<RoleResponse[]> {
     return this.users.send(RolePatterns.getUserRoles, id);
   }
 
   @Put('users/:id/roles')
   @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiOkResponse({ type: UserRolesResponse })
+  @ApiOkResponse({ type: [RoleResponse] })
   async setUserRoles(
     @Param('id', userIdPipe) id: string,
     @Body() dto: SetUserRolesDto,
-  ): Promise<UserRolesResponse> {
+  ): Promise<RoleResponse[]> {
     return this.users.send(RolePatterns.setUserRoles, { ...dto, user_id: id });
   }
 }

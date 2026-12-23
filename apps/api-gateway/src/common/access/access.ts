@@ -22,7 +22,19 @@ export class Access {
     return userId.toLowerCase() === this.userId;
   }
 
+  /** A module that is switched off answers like a route that does not exist, also to SYSTEM. */
+  assertModule(code: string): void {
+    Access.assertEnabled(this.granted.modules, code);
+  }
+
+  static assertEnabled(enabled: string[], code: string): void {
+    if (!enabled.includes(code)) {
+      throw new AppError(Errors.system.notFound, `Module ${code} is off`);
+    }
+  }
+
   assertCan(permission: Permission): void {
+    this.assertModule(permission.split(':')[0]);
     if (!this.isSystem && !this.granted.permissions.includes(permission)) {
       throw new AppError(
         Errors.auth.forbidden,

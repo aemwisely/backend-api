@@ -1,60 +1,84 @@
 import { Injectable } from '@nestjs/common';
-import { AppError, BUILT_IN_ROLES, Errors, SYSTEM_ROLE } from '@app/common';
-import { Role, RoleRepository } from '../domain/role.repository';
+import {
+  AppError,
+  DEFAULT_ROLE_ID,
+  Errors,
+  RESERVED_PERMISSIONS,
+  SYSTEM_ROLE_ID,
+} from '@app/common';
+import { uuidv7 } from 'uuidv7';
+import { Role, RoleChanges, RoleRepository } from '../domain/role.repository';
 
 @Injectable()
 export class ManageRolesUseCase {
   constructor(private readonly roles: RoleRepository) {}
 
-  async listPermissions(): Promise<string[]> {
-    return this.roles.listPermissions();
-  }
-
   async list(): Promise<Role[]> {
     return this.roles.list();
   }
 
-  async create(role: Role): Promise<Role> {
+  async create(input: { name: string; permissions: string[] }): Promise<Role> {
+    this.assertGrantable(input.permissions);
+    const role = {
+      id: uuidv7(),
+      name: input.name.trim(),
+      is_active: true,
+      permissions: input.permissions,
+    };
     await this.roles.create(role);
     return role;
   }
 
-  async setPermissions(role: Role): Promise<Role> {
-    // SYSTEM passes every check already, so a permission list would only mislead.
-    if (role.name === SYSTEM_ROLE) {
+  async update(id: string, changes: RoleChanges): Promise<Role> {
+    // SYSTEM passes every check in code, so no change to it could take effect.
+    if (id === SYSTEM_ROLE_ID) {
       throw new AppError(Errors.role.builtIn, 'SYSTEM cannot be changed');
     }
-    if (!(await this.roles.setPermissions(role))) {
-      throw this.roleNotFound(role.name);
-    }
+    this.assertGrantable(changes.permissions ?? []);
+    const updated = await this.roles.update(id, {
+      ...changes,
+      ...(changes.name !== undefined && { name: changes.name.trim() }),
+    });
+    const role = updated && (await this.roles.findById(id));
+    if (!role) throw this.roleNotFound(id);
     return role;
   }
 
-  async delete(name: string): Promise<void> {
-    if (BUILT_IN_ROLES.includes(name)) {
-      throw new AppError(Errors.role.builtIn, `${name} cannot be deleted`);
+  async delete(id: string): Promise<void> {
+    if (id === SYSTEM_ROLE_ID || id === DEFAULT_ROLE_ID) {
+      throw new AppError(Errors.role.builtIn, `Role ${id} cannot be deleted`);
     }
-    if (!(await this.roles.exists(name))) throw this.roleNotFound(name);
-    if (!(await this.roles.delete(name))) {
-      throw new AppError(Errors.role.inUse, `Users still have role ${name}`);
+    if (!(await this.roles.findById(id))) throw this.roleNotFound(id);
+    if (!(await this.roles.delete(id))) {
+      throw new AppError(Errors.role.inUse, `Users still have role ${id}`);
     }
   }
 
-  async getUserRoles(userId: string): Promise<string[]> {
+  async getUserRoles(userId: string): Promise<Role[]> {
     const roles = await this.roles.findUserRoles(userId);
     if (!roles) throw this.userNotFound(userId);
     return roles;
   }
 
-  async setUserRoles(userId: string, roles: string[]): Promise<string[]> {
-    if (!(await this.roles.setUserRoles(userId, roles))) {
+  async setUserRoles(userId: string, roleIds: string[]): Promise<Role[]> {
+    if (!(await this.roles.setUserRoles(userId, roleIds))) {
       throw this.userNotFound(userId);
     }
-    return roles;
+    return this.getUserRoles(userId);
   }
 
-  private roleNotFound(name: string): AppError {
-    return new AppError(Errors.role.notFound, `Role ${name} not found`);
+  private assertGrantable(permissions: string[]): void {
+    const reserved = permissions.find((p) => RESERVED_PERMISSIONS.includes(p));
+    if (reserved) {
+      throw new AppError(
+        Errors.role.invalidPermission,
+        `${reserved} is for SYSTEM only`,
+      );
+    }
+  }
+
+  private roleNotFound(id: string): AppError {
+    return new AppError(Errors.role.notFound, `Role ${id} not found`);
   }
 
   private userNotFound(id: string): AppError {

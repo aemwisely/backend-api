@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AppError, DEFAULT_ROLE, Errors, SYSTEM_ROLE } from '@app/common';
+import { AppError, DEFAULT_ROLE_ID, Errors, SYSTEM_ROLE_ID } from '@app/common';
 import type { CommonFilter } from '@app/contracts';
 import {
   IsNull,
@@ -33,7 +33,7 @@ export class TypeOrmUserRepository extends UserRepository {
         });
         await manager.insert(UserRoleOrmEntity, {
           user_id: user.id,
-          role: DEFAULT_ROLE,
+          role_id: DEFAULT_ROLE_ID,
         });
       });
     } catch (error) {
@@ -115,8 +115,8 @@ export class TypeOrmUserRepository extends UserRepository {
     return includeSystem
       ? queryBuilder
       : queryBuilder.where(
-          'NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = :systemRole)',
-          { systemRole: SYSTEM_ROLE },
+          'NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role_id = :systemRole)',
+          { systemRole: SYSTEM_ROLE_ID },
         );
   }
 

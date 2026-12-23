@@ -1,13 +1,19 @@
-import { INestApplication } from '@nestjs/common';
+import { Controller, Get, INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { Public } from '@app/auth';
 import type { AuthenticatedRequest } from '@app/auth';
-import { RolePatterns, UserAccess, UserPatterns } from '@app/contracts';
+import {
+  ModulePatterns,
+  RolePatterns,
+  UserAccess,
+  UserPatterns,
+} from '@app/contracts';
 import { RpcClient } from '@app/messaging';
 import type { NextFunction, Response } from 'express';
 import type { Server } from 'node:http';
 import request from 'supertest';
-import { AccessGuard } from '../../common/access/access.guard';
+import { AccessGuard, InModule } from '../../common/access/access.guard';
 import { HttpErrorFilter } from '../../common/filters/http-error.filter';
 import { RoleController } from '../role/role.controller';
 import { UserController } from './user.controller';
@@ -15,12 +21,29 @@ import { UserController } from './user.controller';
 const SELF = '019b0000-0000-7000-8000-00000000000a';
 const OTHER = '019b0000-0000-7000-8000-00000000000b';
 
-const USER: UserAccess = { is_system: false, permissions: [] };
+const modules = ['user', 'role'];
+const USER: UserAccess = { is_system: false, permissions: [], modules };
 const ADMIN: UserAccess = {
   is_system: false,
   permissions: ['user:read', 'user:delete'],
+  modules,
 };
-const SYSTEM: UserAccess = { is_system: true, permissions: [] };
+const SYSTEM: UserAccess = { is_system: true, permissions: [], modules };
+
+@InModule('demo')
+@Controller('demo')
+class DemoController {
+  @Get()
+  read(): string {
+    return 'demo';
+  }
+
+  @Public()
+  @Get('public')
+  open(): string {
+    return 'demo';
+  }
+}
 
 describe('user and role endpoints', () => {
   const send = jest.fn();
@@ -28,7 +51,7 @@ describe('user and role endpoints', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [UserController, RoleController],
+      controllers: [UserController, RoleController, DemoController],
       providers: [
         { provide: RpcClient, useValue: { send } },
         { provide: APP_GUARD, useClass: AccessGuard },
@@ -49,7 +72,11 @@ describe('user and role endpoints', () => {
 
   const as = (access: UserAccess) =>
     send.mockImplementation(async (pattern: string) =>
-      pattern === RolePatterns.getAccess ? access : {},
+      pattern === RolePatterns.getAccess
+        ? access
+        : pattern === ModulePatterns.listEnabled
+          ? access.modules
+          : {},
     );
 
   it.each<[string, UserAccess, 'get' | 'patch' | 'delete', string, number]>([
@@ -60,6 +87,8 @@ describe('user and role endpoints', () => {
     ['USER', USER, 'patch', `/users/${OTHER}`, 403],
     ['USER', USER, 'delete', `/users/${OTHER}`, 403],
     ['USER', USER, 'get', '/roles', 403],
+    ['USER', USER, 'get', '/modules', 403],
+    ['USER', USER, 'get', '/users/me/menus', 200],
     ['ADMIN', ADMIN, 'get', '/users', 200],
     ['ADMIN', ADMIN, 'get', `/users/${OTHER}`, 200],
     ['ADMIN', ADMIN, 'patch', `/users/${OTHER}`, 403],
@@ -73,6 +102,18 @@ describe('user and role endpoints', () => {
   ])('%s (%j) %s %s: %i', async (_, access, method, path, status) => {
     as(access);
     await request(app.getHttpServer())[method](path).expect(status);
+  });
+
+  it('hides a module that is switched off, also from SYSTEM', async () => {
+    const http = request(app.getHttpServer());
+    for (const path of ['/demo', '/demo/public']) {
+      as(SYSTEM);
+      await http.get(path).expect(404);
+      as({ ...USER, modules: [...modules, 'demo'] });
+      await http.get(path).expect(200);
+    }
+    as({ ...SYSTEM, modules: ['role'] });
+    await http.get('/users').expect(404);
   });
 
   it('GET /users/me returns the user that owns the token', async () => {

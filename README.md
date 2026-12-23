@@ -13,7 +13,7 @@ HTTP ──> api-gateway ──RabbitMQ──> auth-service ──RabbitMQ──
 apps/
   api-gateway/src/
     common/filters/            HttpErrorFilter
-    common/access/             AccessGuard, @RequirePermission()
+    common/access/             AccessGuard, @RequirePermission(), @InModule()
     modules/user/              HTTP endpoint, เรียก user-service ผ่าน queue
     modules/role/              จัดการ role / permission (SYSTEM เท่านั้น)
     modules/auth/              login และ JWKS (public key)
@@ -30,7 +30,7 @@ apps/
     modules/role/              role, permission และสิทธิ์ของ user (โครงเดียวกับ modules/user)
 libs/
   auth/        JwtAuthModule, @Public(), ตัวเลือก sign / verify ของ JWT
-  common/      AppError, ทะเบียน error_code, ชื่อ role / permission (TypeScript ล้วน)
+  common/      AppError, ทะเบียน error_code, ทะเบียน module / permission (TypeScript ล้วน)
   contracts/   ชื่อ queue, message pattern, DTO ที่ใช้ร่วมกันระหว่าง app
   database/    DatabaseModule.forRoot(), databaseOptions() (อ่าน DB_*)
   logging/     LoggingModule.forRoot() (nestjs-pino)
@@ -175,7 +175,13 @@ curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต�
 | แก้ / ปิด / เปิดใช้งานคนอื่น (`user:update`) | - | - | ได้ |
 | จัดการ role และมอบ role | - | - | ได้ |
 
+ตารางนี้คือค่าเริ่มต้น SYSTEM สร้าง, แก้, ปิดใช้งาน และลบ role ได้เอง และเปลี่ยน permission ของ ADMIN / USER ได้
+
 - user ใหม่ได้ role `USER` เสมอ user หนึ่งคนมีได้หลาย role สิทธิ์นับรวมกัน
+- role ที่ปิดใช้งาน (`is_active: false`) ไม่ให้สิทธิ์ใด ๆ แต่ยังเก็บ permission และ user ไว้ เปิดคืนแล้วใช้ต่อได้ทันที user ยัง login ได้
+- permission ผูกกับ module (= เมนู) ชื่อเป็น `<module>:<action>` เช่น `user:read` user เห็นเมนูของ module ที่เปิดอยู่และตัวเองมี permission อย่างน้อยหนึ่งตัว
+- โค้ดอ้างถึง role `SYSTEM` และ `USER` ด้วย id คงที่ (`libs/common/src/access.ts`) SYSTEM แก้หรือลบไม่ได้ ส่วน USER ลบไม่ได้
+- `role:manage` เป็นของ SYSTEM เท่านั้น มอบให้ role อื่นไม่ได้
 - `SYSTEM` ผ่านทุกการตรวจสิทธิ์ user ที่เป็น SYSTEM ไม่แสดงให้คนอื่นเห็น: ไม่อยู่ในรายการและ `count` และตอบ 404 เมื่อดูหรือลบ
 - ไม่มีใครลบตัวเองได้ ให้ปิดใช้งานแทน ผู้ที่ปิดแล้ว login ไม่ได้ SYSTEM เปิดคืนได้ด้วย `PATCH {"is_active":true}`
 - gateway ถามสิทธิ์จาก user-service ทุก request การลบ, ปิดใช้งาน หรือเปลี่ยน role จึงมีผลทันที app หรือ repo อื่นที่ตรวจแค่ JWT จะไม่รู้จนกว่า token หมดอายุ
@@ -183,22 +189,51 @@ curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต�
 ตั้ง SYSTEM คนแรก (สมัครผ่าน API ก่อน แล้วเปลี่ยน email ในคำสั่ง):
 
 ```bash
-yarn typeorm query "INSERT INTO user_roles (user_id, role) SELECT id, 'SYSTEM' FROM users WHERE email = 'ann@example.com' AND deleted_at IS NULL RETURNING user_id"
+yarn typeorm query "INSERT INTO user_roles (user_id, role_id) SELECT id, '00000000-0000-7000-8000-000000000001' FROM users WHERE email = 'ann@example.com' AND deleted_at IS NULL RETURNING user_id"
 ```
 
-จากนั้น SYSTEM จัดการ role ผ่าน API:
+เมนูของผู้ที่ login อยู่ (ทุก role เรียกได้): `GET /users/me/menus` ตอบ `[{ "code": "user", "name": "Users", "permissions": ["user:read"] }]`
+
+SYSTEM จัดการ role ผ่าน API:
 
 | Endpoint | Body |
 |---|---|
-| `GET /permissions` | |
+| `GET /modules` | ทุก module รวมที่ปิดอยู่ พร้อม permission ที่มอบให้ role ได้ |
+| `PATCH /modules/:code` | `{ "is_enabled": true }` เปิด / ปิด module |
 | `GET /roles` | |
-| `POST /roles` | `{ "name": "SUPPORT", "permissions": ["user:read"] }` |
-| `PUT /roles/:name/permissions` | `{ "permissions": [] }` แทนที่ทั้งชุด |
-| `DELETE /roles/:name` | ลบไม่ได้ถ้ายังมีคนใช้ หรือเป็น role เริ่มต้น |
+| `POST /roles` | `{ "name": "Support", "permissions": ["user:read"] }` |
+| `PATCH /roles/:role_id` | `name`, `is_active`, `permissions` ส่งเฉพาะที่แก้ (`permissions` แทนที่ทั้งชุด) |
+| `DELETE /roles/:role_id` | ลบไม่ได้ถ้ายังมีคนใช้ |
 | `GET /users/:id/roles` | |
-| `PUT /users/:id/roles` | `{ "roles": ["USER", "ADMIN"] }` แทนที่ทั้งชุด |
+| `PUT /users/:id/roles` | `{ "role_ids": ["<role_id>"] }` แทนที่ทั้งชุด |
 
-เพิ่ม permission ใหม่: เพิ่มใน `libs/common/src/access.ts`, เพิ่มแถวในตาราง `permissions` ด้วย migration แล้วใส่ `@RequirePermission()` ที่ endpoint ถ้า endpoint ไม่ใส่ ใครที่ login แล้วก็เรียกได้
+## Module (เปิด / ปิด feature)
+
+1 module = 1 เมนู ลงทะเบียนใน `APP_MODULES` (`libs/common/src/access.ts`) user-service คัดลอกลงตาราง `modules` และ `permissions` ทุกครั้งที่ start ไม่ต้องเขียน migration
+
+- module ใหม่เริ่มที่ปิด จึง deploy โค้ดไปก่อนได้ SYSTEM เปิดเมื่อพร้อม มีผลทันทีไม่ต้อง deploy ใหม่
+- module ที่ปิด: ไม่อยู่ใน `GET /users/me/menus` และทุก endpoint ตอบ 404 รวมถึงกับ SYSTEM มีแค่ `GET /modules` ที่ยังแสดง เพื่อให้ SYSTEM เตรียมสิทธิ์และเปิดได้
+- `user` และ `role` เป็น core ปิดไม่ได้
+- เอา module ออกจากโค้ดแล้วแถวใน database ยังอยู่ (แต่ไม่แสดง) เพื่อให้ rollback แล้วสิทธิ์ของ role ไม่หาย
+
+เพิ่ม module ใหม่:
+
+1. เพิ่ม permission ใน `Permissions` และเพิ่ม module ใน `APP_MODULES` (`isCore: false`)
+2. ใส่ `@InModule('<code>')` ที่ controller ใน gateway และ `@RequirePermission()` ที่ endpoint
+3. deploy user-service และ api-gateway
+4. SYSTEM มอบ permission ให้ role แล้วเปิดด้วย `PATCH /modules/<code>`
+
+```ts
+@InModule('booking')
+@Controller('bookings')
+export class BookingController {
+  @RequirePermission(Permissions.bookingRead)
+  @Get()
+  list() {}
+}
+```
+
+ถ้าลืม `@InModule()` endpoint ที่ไม่มี `@RequirePermission()` จะยังเรียกได้แม้ปิด module และ endpoint ที่ไม่มี `@RequirePermission()` ใครที่ login แล้วก็เรียกได้ Swagger แสดงทุก endpoint เสมอ
 
 ## ใช้ token ที่อื่น
 
@@ -242,6 +277,7 @@ payload.sub; // user id
 | 01 | Auth |
 | 02 | User |
 | 03 | Role |
+| 04 | Module |
 
 | `TT` | HTTP status |
 |---|---|
@@ -257,7 +293,8 @@ payload.sub; // user id
 `DD` คือชนิดข้อมูล กำหนดแยกในแต่ละ module โดย `00` = ไม่เจาะจง
 Auth: `01` email / password, `02` access token, `03` permission
 User: `01` email, `02` first_name / last_name, `03` id, `04` password
-Role: `01` ชื่อ role, `02` permission, `03` user ที่ใช้ role
+Role: `01` ชื่อ role, `02` permission, `03` user ที่ใช้ role, `04` id
+Module: `01` code
 
 - เพิ่ม code ใหม่ที่ `libs/common/src/errors.ts` ที่เดียว แล้ว `throw new AppError(Errors.<module>.<name>, 'สาเหตุสำหรับ log')`
 - error จาก validation ให้ใส่ `context: { errorCode }` ที่ decorator ของ DTO

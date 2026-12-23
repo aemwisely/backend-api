@@ -4,12 +4,8 @@ import { RoleOrmEntity } from './role.orm-entity';
 
 @Entity('role_permissions')
 export class RolePermissionOrmEntity {
-  @PrimaryColumn({
-    type: 'varchar',
-    length: 50,
-    primaryKeyConstraintName: 'pk_role_permissions',
-  })
-  role: string;
+  @PrimaryColumn('uuid', { primaryKeyConstraintName: 'pk_role_permissions' })
+  role_id: string;
 
   @PrimaryColumn({
     type: 'varchar',
@@ -20,10 +16,10 @@ export class RolePermissionOrmEntity {
 
   @ManyToOne(() => RoleOrmEntity, { onDelete: 'CASCADE' })
   @JoinColumn({
-    name: 'role',
+    name: 'role_id',
     foreignKeyConstraintName: 'fk_role_permissions_role',
   })
-  role_row?: RoleOrmEntity;
+  role?: RoleOrmEntity;
 
   @ManyToOne(() => PermissionOrmEntity, { onDelete: 'CASCADE' })
   @JoinColumn({

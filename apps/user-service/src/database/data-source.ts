@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { databaseOptions } from '@app/database';
 import { DataSource } from 'typeorm';
+import { ModuleOrmEntity } from '../modules/role/infrastructure/persistence/module.orm-entity';
 import { PermissionOrmEntity } from '../modules/role/infrastructure/persistence/permission.orm-entity';
 import { RolePermissionOrmEntity } from '../modules/role/infrastructure/persistence/role-permission.orm-entity';
 import { RoleOrmEntity } from '../modules/role/infrastructure/persistence/role.orm-entity';
@@ -13,6 +14,7 @@ export default new DataSource({
   entities: [
     UserOrmEntity,
     RoleOrmEntity,
+    ModuleOrmEntity,
     PermissionOrmEntity,
     RolePermissionOrmEntity,
     UserRoleOrmEntity,
