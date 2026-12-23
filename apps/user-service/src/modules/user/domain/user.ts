@@ -3,31 +3,50 @@ import { uuidv7 } from 'uuidv7';
 
 export interface UserChanges {
   email?: string;
-  name?: string;
+  first_name?: string;
+  last_name?: string | null;
 }
 
+// The password is deliberately absent: its hash only ever goes into the database.
 export class User {
   constructor(
     readonly id: string,
     readonly email: string,
-    readonly name: string,
-    readonly createdAt: Date,
+    readonly first_name: string,
+    readonly last_name: string | null,
+    readonly is_active: boolean,
+    readonly created_at: Date,
+    readonly updated_at: Date,
   ) {}
 
-  static create(email: string, name: string): User {
+  static create(
+    email: string,
+    firstName: string,
+    lastName?: string | null,
+  ): User {
+    const now = new Date();
     return new User(
       uuidv7(),
       User.normalizeEmail(email),
-      User.normalizeName(name),
-      new Date(),
+      User.normalizeFirstName(firstName),
+      User.normalizeLastName(lastName),
+      false,
+      now,
+      now,
     );
   }
 
   // Applies the same rules as create to the given fields only.
-  static normalizeChanges({ email, name }: UserChanges): UserChanges {
+  static normalizeChanges(changes: UserChanges): UserChanges {
+    const { email, first_name, last_name } = changes;
     return {
       ...(email !== undefined && { email: User.normalizeEmail(email) }),
-      ...(name !== undefined && { name: User.normalizeName(name) }),
+      ...(first_name !== undefined && {
+        first_name: User.normalizeFirstName(first_name),
+      }),
+      ...(last_name !== undefined && {
+        last_name: User.normalizeLastName(last_name),
+      }),
     };
   }
 
@@ -35,11 +54,18 @@ export class User {
     return email.trim().toLowerCase();
   }
 
-  private static normalizeName(name: string): string {
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      throw new AppError(Errors.user.invalidName, 'Name must not be blank');
+  private static normalizeFirstName(firstName: string): string {
+    const trimmed = firstName.trim();
+    if (!trimmed) {
+      throw new AppError(
+        Errors.user.invalidName,
+        'First name must not be blank',
+      );
     }
-    return trimmedName;
+    return trimmed;
+  }
+
+  private static normalizeLastName(lastName?: string | null): string | null {
+    return lastName?.trim() || null;
   }
 }

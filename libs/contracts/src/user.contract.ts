@@ -1,11 +1,13 @@
-import { ApiProperty, PartialType } from '@nestjs/swagger';
+import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
 import { Errors } from '@app/common';
 import {
   IsEmail,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 
 export const USER_QUEUE = 'user_queue';
@@ -21,6 +23,7 @@ export const UserPatterns = {
 // `context` tells the validation pipe which error_code a failed field maps to.
 const email = { context: { errorCode: Errors.user.invalidEmail } };
 const name = { context: { errorCode: Errors.user.invalidName } };
+const password = { context: { errorCode: Errors.user.invalidPassword } };
 
 export class CreateUserDto {
   @ApiProperty({ format: 'email', maxLength: 254, example: 'ann@example.com' })
@@ -28,17 +31,37 @@ export class CreateUserDto {
   @MaxLength(254, email)
   email: string;
 
-  @ApiProperty({ minLength: 1, maxLength: 100, example: 'Ann' })
+  @ApiProperty({ minLength: 1, maxLength: 255, example: 'Ann' })
   @IsString(name)
   @IsNotEmpty(name)
-  @MaxLength(100, name)
-  name: string;
+  @MaxLength(255, name)
+  first_name: string;
+
+  @ApiProperty({
+    type: String,
+    required: false,
+    nullable: true,
+    maxLength: 255,
+    example: 'Lee',
+  })
+  @IsOptional()
+  @IsString(name)
+  @MaxLength(255, name)
+  last_name?: string | null;
+
+  @ApiProperty({ format: 'password', minLength: 8, maxLength: 128 })
+  @IsString(password)
+  @MinLength(8, password)
+  @MaxLength(128, password)
+  password: string;
 }
 
+// No password here: changing it needs its own flow that checks the current one.
 // skipNullProperties: false makes an explicit null fail validation instead of being skipped.
-export class UpdateUserDto extends PartialType(CreateUserDto, {
-  skipNullProperties: false,
-}) {}
+export class UpdateUserDto extends PartialType(
+  OmitType(CreateUserDto, ['password']),
+  { skipNullProperties: false },
+) {}
 
 export class UpdateUserMessage extends UpdateUserDto {
   @IsUUID(undefined, { context: { errorCode: Errors.user.invalidId } })
@@ -53,10 +76,19 @@ export class UserResponse {
   email: string;
 
   @ApiProperty()
-  name: string;
+  first_name: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  last_name: string | null;
+
+  @ApiProperty()
+  is_active: boolean;
 
   @ApiProperty({ format: 'date-time' })
-  createdAt: string;
+  created_at: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updated_at: string;
 }
 
 export class UserListResponse {

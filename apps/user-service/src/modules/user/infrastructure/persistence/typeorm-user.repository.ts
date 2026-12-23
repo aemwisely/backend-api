@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { AppError, Errors } from '@app/common';
 import type { CommonFilter } from '@app/contracts';
-import { QueryFailedError, Repository } from 'typeorm';
+import { IsNull, QueryFailedError, Repository } from 'typeorm';
 import { User, UserChanges } from '../../domain/user';
 import { UserRepository } from '../../domain/user.repository';
 import { UserOrmEntity } from './user.orm-entity';
@@ -18,9 +18,9 @@ export class TypeOrmUserRepository extends UserRepository {
     super();
   }
 
-  async create(user: User): Promise<void> {
+  async create(user: User, passwordHash: string): Promise<void> {
     try {
-      await this.orm.insert({ ...user });
+      await this.orm.insert({ ...user, password: passwordHash });
     } catch (error) {
       throw this.translateError(error);
     }
@@ -41,7 +41,7 @@ export class TypeOrmUserRepository extends UserRepository {
     // TypeORM rejects an empty update.
     if (Object.keys(changes).length > 0) {
       try {
-        await this.orm.update(id, changes);
+        await this.orm.update({ id, deleted_at: IsNull() }, changes);
       } catch (error) {
         throw this.translateError(error);
       }
@@ -50,7 +50,10 @@ export class TypeOrmUserRepository extends UserRepository {
   }
 
   async delete(id: string): Promise<boolean> {
-    const { affected } = await this.orm.delete(id);
+    const { affected } = await this.orm.softDelete({
+      id,
+      deleted_at: IsNull(),
+    });
     return Boolean(affected);
   }
 
@@ -60,7 +63,7 @@ export class TypeOrmUserRepository extends UserRepository {
     const { pagination, getOffset, limit } = filter;
     const queryBuilder = this.orm
       .createQueryBuilder('u')
-      .orderBy('u.createdAt', 'DESC')
+      .orderBy('u.created_at', 'DESC')
       // Tie-breaker: keeps pages stable when created_at is equal.
       .addOrderBy('u.id', 'DESC');
 
@@ -72,7 +75,15 @@ export class TypeOrmUserRepository extends UserRepository {
   }
 
   private toDomain(row: UserOrmEntity): User {
-    return new User(row.id, row.email, row.name, row.createdAt);
+    return new User(
+      row.id,
+      row.email,
+      row.first_name,
+      row.last_name,
+      row.is_active,
+      row.created_at,
+      row.updated_at,
+    );
   }
 
   private translateError(error: unknown): unknown {

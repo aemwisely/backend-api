@@ -37,11 +37,12 @@ export const Errors = {
     unavailable: code(System, ErrorType.Unavailable, '00'),
     timeout: code(System, ErrorType.Timeout, '00'),
   },
-  // data: 01 email, 02 name, 03 id
+  // data: 01 email, 02 first or last name, 03 id, 04 password
   user: {
     invalidEmail: code(User, ErrorType.BadRequest, '01'),
     invalidName: code(User, ErrorType.BadRequest, '02'),
     invalidId: code(User, ErrorType.BadRequest, '03'),
+    invalidPassword: code(User, ErrorType.BadRequest, '04'),
     emailTaken: code(User, ErrorType.Conflict, '01'),
     notFound: code(User, ErrorType.NotFound, '03'),
   },

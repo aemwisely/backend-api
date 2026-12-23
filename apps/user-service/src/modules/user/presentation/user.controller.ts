@@ -63,8 +63,11 @@ export class UserController {
     return {
       id: user.id,
       email: user.email,
-      name: user.name,
-      createdAt: user.createdAt.toISOString(),
+      first_name: user.first_name,
+      last_name: user.last_name,
+      is_active: user.is_active,
+      created_at: user.created_at.toISOString(),
+      updated_at: user.updated_at.toISOString(),
     };
   }
 }

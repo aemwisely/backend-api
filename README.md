@@ -102,17 +102,19 @@ LOG_PRETTY=true
 ```bash
 curl -X POST http://127.0.0.1:3000/api/v1/users \
   -H 'content-type: application/json' \
-  -d '{"email":"ann@example.com","name":"Ann"}'
+  -d '{"email":"ann@example.com","first_name":"Ann","last_name":"Lee","password":"change-me-123"}'
 
 curl 'http://127.0.0.1:3000/api/v1/users?page=1&limit=10'
 curl http://127.0.0.1:3000/api/v1/users/<id>
 curl -X PATCH http://127.0.0.1:3000/api/v1/users/<id> \
   -H 'content-type: application/json' \
-  -d '{"name":"Anna"}'
+  -d '{"first_name":"Anna"}'
 curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
 ```
 
 - `GET /users` รับ `page` (1), `limit` (10, สูงสุด 100) และ `pagination` (true) ตอบ `{ result, count, page, limit, page_count }` ถ้า `pagination=false` จะคืนทุกแถว
+- `password` เก็บเป็น scrypt hash ไม่อยู่ใน response และแก้ผ่าน PATCH ไม่ได้
+- `DELETE` เป็น soft delete (`deleted_at`) email ของ user ที่ลบแล้วสมัครใหม่ได้
 
 - ทุก endpoint ขึ้นต้นด้วย `/api/v1` ถ้าต้องการ version อื่นให้ใส่ `@Version('2')` ที่ method หรือ `@Controller({ path, version: '2' })`
 - Swagger UI: http://127.0.0.1:3000/api/v1/docs (JSON: `/api/v1/docs-json`)
@@ -147,7 +149,7 @@ curl -X DELETE http://127.0.0.1:3000/api/v1/users/<id>    # 204
 | 54 | 504 |
 
 `DD` คือชนิดข้อมูล กำหนดแยกในแต่ละ module โดย `00` = ไม่เจาะจง
-User: `01` email, `02` name, `03` id
+User: `01` email, `02` first_name / last_name, `03` id, `04` password
 
 - เพิ่ม code ใหม่ที่ `libs/common/src/errors.ts` ที่เดียว แล้ว `throw new AppError(Errors.<module>.<name>, 'สาเหตุสำหรับ log')`
 - error จาก validation ให้ใส่ `context: { errorCode }` ที่ decorator ของ DTO

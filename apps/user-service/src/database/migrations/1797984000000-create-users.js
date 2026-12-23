@@ -19,6 +19,10 @@ module.exports = class CreateUsers1797984000000 {
         CONSTRAINT "pk_users" PRIMARY KEY ("id")
       )
     `);
+    // Partial: the email of a soft-deleted user can be registered again.
+    await queryRunner.query(`
+      CREATE UNIQUE INDEX "uq_users_email" ON "users" ("email") WHERE "deleted_at" IS NULL
+    `);
   }
 
   /** @param {QueryRunner} queryRunner */
