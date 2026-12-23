@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Errors } from '@app/common';
 import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
@@ -13,19 +14,28 @@ const email = { context: { errorCode: Errors.user.invalidEmail } };
 const name = { context: { errorCode: Errors.user.invalidName } };
 
 export class CreateUserDto {
+  @ApiProperty({ format: 'email', maxLength: 254, example: 'ann@example.com' })
   @IsEmail({}, email)
   @MaxLength(254, email)
   email: string;
 
+  @ApiProperty({ minLength: 1, maxLength: 100, example: 'Ann' })
   @IsString(name)
   @IsNotEmpty(name)
   @MaxLength(100, name)
   name: string;
 }
 
-export interface UserResponse {
+export class UserResponse {
+  @ApiProperty({ format: 'uuid' })
   id: string;
+
+  @ApiProperty({ format: 'email' })
   email: string;
+
+  @ApiProperty()
   name: string;
+
+  @ApiProperty({ format: 'date-time' })
   createdAt: string;
 }

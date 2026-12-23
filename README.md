@@ -100,12 +100,15 @@ LOG_PRETTY=true
 ## ลองเรียก API
 
 ```bash
-curl -X POST http://127.0.0.1:3000/users \
+curl -X POST http://127.0.0.1:3000/api/v1/users \
   -H 'content-type: application/json' \
   -d '{"email":"ann@example.com","name":"Ann"}'
 
-curl http://127.0.0.1:3000/users/<id>
+curl http://127.0.0.1:3000/api/v1/users/<id>
 ```
+
+- ทุก endpoint ขึ้นต้นด้วย `/api/v1` ถ้าต้องการ version อื่นให้ใส่ `@Version('2')` ที่ method หรือ `@Controller({ path, version: '2' })`
+- Swagger UI: http://127.0.0.1:3000/api/v1/docs (JSON: `/api/v1/docs-json`)
 
 ## Error response
 
