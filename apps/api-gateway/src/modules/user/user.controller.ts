@@ -11,7 +11,7 @@ import { CreateUserDto, UserPatterns, UserResponse } from '@app/contracts';
 import { RpcClient } from '@app/messaging';
 
 @Controller('users')
-export class UsersController {
+export class UserController {
   constructor(private readonly users: RpcClient) {}
 
   @Post()

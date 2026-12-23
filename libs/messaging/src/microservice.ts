@@ -1,7 +1,7 @@
 import { Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { AppValidationPipe } from '@app/logging';
+import { AppValidationPipe } from '@app/validation';
 import { Logger } from 'nestjs-pino';
 import { rmqOptions } from './rmq.options';
 import { RpcExceptionFilter } from './rpc-exception.filter';

@@ -10,19 +10,24 @@ HTTP ──> api-gateway ──RabbitMQ (request/reply)──> user-service ─�
 
 ```
 apps/
-  api-gateway/                 HTTP endpoint, validate input, เรียก service ผ่าน queue
-  user-service/src/user/
-    domain/                    entity + port (abstract class) ไม่รู้จัก NestJS / TypeORM
-    application/               use case
-    infrastructure/            adapter: TypeORM entity, repository, migration
-    presentation/              adapter: RabbitMQ message handler
-    user.module.ts             ผูก port เข้ากับ adapter
+  api-gateway/src/
+    common/filters/            HttpErrorFilter
+    modules/user/              HTTP endpoint, เรียก user-service ผ่าน queue
+  user-service/src/
+    database/                  data-source ของ TypeORM CLI และ migrations (JavaScript)
+    modules/user/
+      domain/                  entity + port (abstract class) ไม่รู้จัก NestJS / TypeORM
+      application/             use case
+      infrastructure/          adapter: TypeORM entity, repository
+      presentation/            adapter: RabbitMQ message handler
+      user.module.ts           ผูก port เข้ากับ adapter
 libs/
   common/      AppError และทะเบียน error_code (TypeScript ล้วน)
   contracts/   ชื่อ queue, message pattern, DTO ที่ใช้ร่วมกันระหว่าง app
-  database/    DatabaseModule.forRoot()
-  logging/     LoggingModule.forRoot() (nestjs-pino), AppValidationPipe
+  database/    DatabaseModule.forRoot(), databaseOptions() (อ่าน DB_*)
+  logging/     LoggingModule.forRoot() (nestjs-pino)
   messaging/   MessagingModule, RpcClient, Microservice.start(), RpcExceptionFilter
+  validation/  AppValidationPipe
 ```
 
 ทิศทาง dependency: `presentation` / `infrastructure` → `application` → `domain`
@@ -43,7 +48,7 @@ cp .env.example .env    # แล้วแก้ credential ให้ตรงก
 
 เลือกอย่างใดอย่างหนึ่ง ทั้งสองแบบใช้ port 5432 / 5672 / 15672 จึงรันพร้อมกันไม่ได้
 
-- **ใช้ PostgreSQL และ RabbitMQ ที่รันอยู่แล้ว:** สร้าง database ชื่อ `users` แล้วใส่ user / password ของคุณใน `.env`
+- **ใช้ PostgreSQL และ RabbitMQ ที่รันอยู่แล้ว:** สร้าง database แล้วใส่ค่า `DB_*` และ `RABBITMQ_URL` ของคุณใน `.env`
 - **ใช้ compose ของ repo นี้:** `docker compose up -d --wait` (credential ตรงกับตัวอย่างด้านล่าง)
 
 ```bash
@@ -59,20 +64,38 @@ yarn start:dev api-gateway      # terminal 2
 app และคำสั่ง migration อ่านไฟล์ `.env` ที่ root ตัวแปรที่ export ใน shell มีความสำคัญกว่า
 
 ```dotenv
-DATABASE_URL=postgres://app:app@localhost:5432/users
-RABBITMQ_URL=amqp://guest:guest@localhost:5672
+# PostgreSQL (user-service, migration)
+DB_HOST=localhost
+DB_PORT=5432
+DB_USERNAME=app
+DB_PASSWORD="app"
+DB_DATABASE=idea
+
+# RabbitMQ: amqp://<user>:<password>@<host>:<port>/<vhost>
+RABBITMQ_URL=amqp://app:app@127.0.0.1:5672/app
+
+# api-gateway
 PORT=3000
+
+# Logging
 LOG_LEVEL=info
 LOG_PRETTY=true
 ```
 
 | ตัวแปร | ใช้ที่ | จำเป็น |
 |---|---|---|
-| `DATABASE_URL` | user-service, migration | ใช่ |
+| `DB_HOST` | user-service, migration | ใช่ |
+| `DB_PORT` | user-service, migration | ใช่ |
+| `DB_USERNAME` | user-service, migration | ใช่ |
+| `DB_PASSWORD` | user-service, migration | ใช่ |
+| `DB_DATABASE` | user-service, migration | ใช่ |
 | `RABBITMQ_URL` | ทุก app | ใช่ |
 | `PORT` | api-gateway | ไม่ (3000) |
 | `LOG_LEVEL` | ทุก app | ไม่ (info) |
 | `LOG_PRETTY` | ทุก app | ไม่ (JSON) ตั้ง `true` เฉพาะ local |
+
+- `DB_PASSWORD` ใส่ค่าตรง ๆ ในเครื่องหมายคำพูด ไม่ต้อง encode
+- user / password ใน `RABBITMQ_URL` ต้อง URL-encode อักขระพิเศษ เช่น `@` เป็น `%40`, `!` เป็น `%21`
 
 ## ลองเรียก API
 
@@ -131,11 +154,11 @@ yarn start:prod:user    # รัน user-service จาก dist
 yarn lint
 yarn test
 yarn migration:revert
-yarn migration:generate apps/user-service/src/user/infrastructure/persistence/migrations/<Name>
+yarn migration:generate apps/user-service/src/database/migrations/<Name>
 ```
 
 migration ไม่รันอัตโนมัติตอน app start ต้องรัน `yarn migration:run` ก่อน deploy
-หลัง generate ให้เพิ่ม class ใหม่ใน `migrations/index.ts`
+ไฟล์ migration เป็น JavaScript (CommonJS) ไฟล์ `.js` ใน `apps/user-service/src/database/migrations/` ถูกโหลดอัตโนมัติ ไม่ต้องลงทะเบียน
 
 ## เพิ่ม service ใหม่
 

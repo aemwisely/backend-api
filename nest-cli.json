@@ -57,6 +57,12 @@
       "root": "libs/logging",
       "entryFile": "index",
       "sourceRoot": "libs/logging/src"
+    },
+    "validation": {
+      "type": "library",
+      "root": "libs/validation",
+      "entryFile": "index",
+      "sourceRoot": "libs/validation/src"
     }
   }
 }

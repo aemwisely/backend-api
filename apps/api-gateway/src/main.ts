@@ -1,9 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { AppValidationPipe } from '@app/logging';
+import { AppValidationPipe } from '@app/validation';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
-import { HttpErrorFilter } from './http-error.filter';
+import { HttpErrorFilter } from './common/filters/http-error.filter';
 
 const bootstrap = async (): Promise<void> => {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });

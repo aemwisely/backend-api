@@ -6,15 +6,19 @@ services:
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
-      POSTGRES_DB: users
+      POSTGRES_DB: idea
     ports: ['127.0.0.1:5432:5432']
     volumes: ['postgres-data:/var/lib/postgresql/data']
     healthcheck:
-      test: ['CMD', 'pg_isready', '-U', 'app', '-d', 'users']
+      test: ['CMD', 'pg_isready', '-U', 'app', '-d', 'idea']
       interval: 2s
       retries: 30
   rabbitmq:
     image: rabbitmq:4.2-management
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: app
+      RABBITMQ_DEFAULT_VHOST: app
     ports: ['127.0.0.1:5672:5672', '127.0.0.1:15672:15672']
     healthcheck:
       test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']

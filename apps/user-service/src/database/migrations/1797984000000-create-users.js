@@ -1,7 +1,10 @@
-import { MigrationInterface, QueryRunner } from 'typeorm';
+/** @typedef {import('typeorm').MigrationInterface} MigrationInterface */
+/** @typedef {import('typeorm').QueryRunner} QueryRunner */
 
-export class CreateUsers1797984000000 implements MigrationInterface {
-  async up(queryRunner: QueryRunner): Promise<void> {
+/** @implements {MigrationInterface} */
+module.exports = class CreateUsers1797984000000 {
+  /** @param {QueryRunner} queryRunner */
+  async up(queryRunner) {
     await queryRunner.query(`
       CREATE TABLE "users" (
         "id" uuid NOT NULL,
@@ -14,7 +17,8 @@ export class CreateUsers1797984000000 implements MigrationInterface {
     `);
   }
 
-  async down(queryRunner: QueryRunner): Promise<void> {
+  /** @param {QueryRunner} queryRunner */
+  async down(queryRunner) {
     await queryRunner.query(`DROP TABLE "users"`);
   }
-}
+};

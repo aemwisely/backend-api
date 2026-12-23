@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { USER_QUEUE } from '@app/contracts';
 import { MessagingModule } from '@app/messaging';
-import { UsersController } from './users.controller';
+import { UserController } from './user.controller';
 
 @Module({
   imports: [MessagingModule.register(USER_QUEUE)],
-  controllers: [UsersController],
+  controllers: [UserController],
 })
-export class UsersModule {}
+export class UserModule {}

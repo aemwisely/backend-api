@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { LoggingModule } from '@app/logging';
-import { UsersModule } from './users/users.module';
+import { UserModule } from './modules/user/user.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     LoggingModule.forRoot('api-gateway'),
-    UsersModule,
+    UserModule,
   ],
 })
 export class AppModule {}

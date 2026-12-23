@@ -18,10 +18,10 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "start:prod:user": "node dist/apps/user-service/main",
-    "typeorm": "node --env-file-if-exists=.env -r ts-node/register ./node_modules/typeorm/cli.js -d apps/user-service/src/data-source.ts",
+    "typeorm": "node --env-file-if-exists=.env -r ts-node/register -r tsconfig-paths/register ./node_modules/typeorm/cli.js -d apps/user-service/src/database/data-source.ts",
     "migration:run": "yarn typeorm migration:run",
     "migration:revert": "yarn typeorm migration:revert",
-    "migration:generate": "yarn typeorm migration:generate"
+    "migration:generate": "yarn typeorm migration:generate --outputJs --pretty"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

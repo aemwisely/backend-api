@@ -1,6 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { databaseOptions } from './database.options';
 
 @Module({})
 export class DatabaseModule {
@@ -13,8 +14,7 @@ export class DatabaseModule {
         TypeOrmModule.forRootAsync({
           inject: [ConfigService],
           useFactory: (config: ConfigService) => ({
-            type: 'postgres',
-            url: config.getOrThrow<string>('DATABASE_URL'),
+            ...databaseOptions((key) => config.get<string>(key)),
             autoLoadEntities: true,
             synchronize: false,
             // Fail fast: startup logs are buffered until init ends.
