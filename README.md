@@ -1,98 +1,155 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# backend-api
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS monorepo แบบ Microservices: TypeORM, PostgreSQL, RabbitMQ, Hexagonal + Clean Architecture
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ yarn install
+```
+HTTP ──> api-gateway ──RabbitMQ (request/reply)──> user-service ──> PostgreSQL
 ```
 
-## Compile and run the project
+## โครงสร้าง
 
-```bash
-# development
-$ yarn run start
-
-# watch mode
-$ yarn run start:dev
-
-# production mode
-$ yarn run start:prod
+```
+apps/
+  api-gateway/                 HTTP endpoint, validate input, เรียก service ผ่าน queue
+  user-service/src/user/
+    domain/                    entity + port (abstract class) ไม่รู้จัก NestJS / TypeORM
+    application/               use case
+    infrastructure/            adapter: TypeORM entity, repository, migration
+    presentation/              adapter: RabbitMQ message handler
+    user.module.ts             ผูก port เข้ากับ adapter
+libs/
+  common/      AppError และทะเบียน error_code (TypeScript ล้วน)
+  contracts/   ชื่อ queue, message pattern, DTO ที่ใช้ร่วมกันระหว่าง app
+  database/    DatabaseModule.forRoot()
+  logging/     LoggingModule.forRoot() (nestjs-pino), AppValidationPipe
+  messaging/   MessagingModule, RpcClient, Microservice.start(), RpcExceptionFilter
 ```
 
-## Run tests
+ทิศทาง dependency: `presentation` / `infrastructure` → `application` → `domain`
+
+## กติกาที่ lint บังคับ
+
+- ห้าม `export function` ให้ใช้ class method หรือ async arrow `const`
+- `domain/` ห้าม import `@nestjs/*`, `typeorm` และ layer ชั้นนอก
+
+## เริ่มใช้งาน
+
+ต้องมี Node 24, Yarn 1 และ PostgreSQL + RabbitMQ (หรือ Docker)
 
 ```bash
-# unit tests
-$ yarn run test
-
-# e2e tests
-$ yarn run test:e2e
-
-# test coverage
-$ yarn run test:cov
+yarn install
+cp .env.example .env    # แล้วแก้ credential ให้ตรงกับเครื่องของคุณ
 ```
 
-## Deployment
+เลือกอย่างใดอย่างหนึ่ง ทั้งสองแบบใช้ port 5432 / 5672 / 15672 จึงรันพร้อมกันไม่ได้
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+- **ใช้ PostgreSQL และ RabbitMQ ที่รันอยู่แล้ว:** สร้าง database ชื่อ `users` แล้วใส่ user / password ของคุณใน `.env`
+- **ใช้ compose ของ repo นี้:** `docker compose up -d --wait` (credential ตรงกับตัวอย่างด้านล่าง)
 
 ```bash
-$ yarn install -g @nestjs/mau
-$ mau deploy
+yarn migration:run
+yarn start:dev user-service     # terminal 1
+yarn start:dev api-gateway      # terminal 2
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+ถ้าเครื่อง Apple Silicon ตั้ง `DOCKER_DEFAULT_PLATFORM=linux/amd64` ไว้ RabbitMQ จาก compose จะ start ไม่ขึ้น ให้ `unset DOCKER_DEFAULT_PLATFORM` ก่อน
 
-## Resources
+## Environment variables
 
-Check out a few resources that may come in handy when working with NestJS:
+app และคำสั่ง migration อ่านไฟล์ `.env` ที่ root ตัวแปรที่ export ใน shell มีความสำคัญกว่า
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```dotenv
+DATABASE_URL=postgres://app:app@localhost:5432/users
+RABBITMQ_URL=amqp://guest:guest@localhost:5672
+PORT=3000
+LOG_LEVEL=info
+LOG_PRETTY=true
+```
 
-## Support
+| ตัวแปร | ใช้ที่ | จำเป็น |
+|---|---|---|
+| `DATABASE_URL` | user-service, migration | ใช่ |
+| `RABBITMQ_URL` | ทุก app | ใช่ |
+| `PORT` | api-gateway | ไม่ (3000) |
+| `LOG_LEVEL` | ทุก app | ไม่ (info) |
+| `LOG_PRETTY` | ทุก app | ไม่ (JSON) ตั้ง `true` เฉพาะ local |
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## ลองเรียก API
 
-## Stay in touch
+```bash
+curl -X POST http://127.0.0.1:3000/users \
+  -H 'content-type: application/json' \
+  -d '{"email":"ann@example.com","name":"Ann"}'
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+curl http://127.0.0.1:3000/users/<id>
+```
 
-## License
+## Error response
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+ทุก error จาก HTTP มีรูปแบบเดียว
+
+```json
+{ "error_code": "024901", "error_message": "Conflict, please try again" }
+```
+
+`error_message` ตั้งใจให้กว้าง สาเหตุจริง (`detail`) อยู่ใน log เท่านั้น ค้น log ด้วย `error_code`
+
+`error_code` = `MM` `TT` `DD`
+
+| `MM` | module |
+|---|---|
+| 00 | System (กลาง) |
+| 01 | Auth (จองไว้) |
+| 02 | User |
+
+| `TT` | HTTP status |
+|---|---|
+| 40 | 400 |
+| 41 | 401 |
+| 43 | 403 |
+| 44 | 404 |
+| 49 | 409 |
+| 50 | 500 |
+| 53 | 503 |
+| 54 | 504 |
+
+`DD` คือชนิดข้อมูล กำหนดแยกในแต่ละ module โดย `00` = ไม่เจาะจง
+User: `01` email, `02` name, `03` id
+
+- เพิ่ม code ใหม่ที่ `libs/common/src/errors.ts` ที่เดียว แล้ว `throw new AppError(Errors.<module>.<name>, 'สาเหตุสำหรับ log')`
+- error จาก validation ให้ใส่ `context: { errorCode }` ที่ decorator ของ DTO
+- ห้ามใส่ password, token หรือข้อมูลลับใน `detail`
+
+หมายเหตุ: 504 ไม่ได้ยืนยันว่างานไม่ถูกทำ ถ้า service รับ message ไปแล้วแต่ตอบช้า ข้อมูลอาจถูกบันทึกแล้ว
+
+## คำสั่งอื่น
+
+```bash
+yarn build              # build ทุก app
+yarn start:prod         # รัน api-gateway จาก dist
+yarn start:prod:user    # รัน user-service จาก dist
+yarn lint
+yarn test
+yarn migration:revert
+yarn migration:generate apps/user-service/src/user/infrastructure/persistence/migrations/<Name>
+```
+
+migration ไม่รันอัตโนมัติตอน app start ต้องรัน `yarn migration:run` ก่อน deploy
+หลัง generate ให้เพิ่ม class ใหม่ใน `migrations/index.ts`
+
+## เพิ่ม service ใหม่
+
+1. `yarn nest g app <name>` แล้วจัดโฟลเดอร์ตาม `user-service` จากนั้นแก้สิ่งที่ generator ทำไม่ครบ:
+   - คัดลอก `apps/user-service/tsconfig.app.json` ไปทับของ app ใหม่ แล้วเปลี่ยน `outDir` (ถ้าไม่ทำ import `@app/*` จะ build ไม่ผ่าน)
+   - ลบ `baseUrl` ที่ generator ใส่กลับใน `tsconfig.json`
+   - เพิ่ม app ใน script `build`
+2. เพิ่ม queue, pattern, DTO ใน `libs/contracts`
+3. ใน `AppModule` import `LoggingModule.forRoot('<name>')`
+4. ใน `main.ts` เรียก `Microservice.start(AppModule, QUEUE)`
+5. ฝั่ง gateway import `MessagingModule.register(QUEUE)` แล้วใช้ `RpcClient`
+6. แต่ละ service ใช้ database ของตัวเอง ไม่อ่านตารางของ service อื่น
+
+## ข้อจำกัดปัจจุบัน
+
+- RabbitMQ ใช้ auto-ack เหมาะกับ request/reply เท่านั้น ถ้าเพิ่ม event ต้องใช้ manual ack และ dead-letter queue
+- ยังไม่มี authentication, health check และ Dockerfile ของแต่ละ app

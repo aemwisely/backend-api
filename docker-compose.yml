@@ -1,0 +1,24 @@
+# Local development only. Skip this file if you already run PostgreSQL and RabbitMQ on these ports.
+name: backend-api
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: users
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'app', '-d', 'users']
+      interval: 2s
+      retries: 30
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    ports: ['127.0.0.1:5672:5672', '127.0.0.1:15672:15672']
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      retries: 30
+volumes:
+  postgres-data:

@@ -1,0 +1,68 @@
+// Framework-free: safe to import from any domain layer.
+// error_code = MM TT DD (module, error type, data), e.g. "014001".
+
+export const ErrorModule = {
+  System: '00',
+  Auth: '01',
+  User: '02',
+} as const;
+
+// TT is the HTTP status without its middle digit: 409 -> "49".
+// error_message is deliberately generic; the real reason goes to the logs only.
+export const ErrorType = {
+  BadRequest: { code: '40', status: 400, message: 'Bad request' },
+  Unauthorized: { code: '41', status: 401, message: 'Unauthorized' },
+  Forbidden: { code: '43', status: 403, message: 'Forbidden' },
+  NotFound: { code: '44', status: 404, message: 'Not found' },
+  Conflict: { code: '49', status: 409, message: 'Conflict' },
+  Internal: { code: '50', status: 500, message: 'Internal server error' },
+  Unavailable: { code: '53', status: 503, message: 'Service unavailable' },
+  Timeout: { code: '54', status: 504, message: 'Gateway timeout' },
+} as const;
+
+type Module = (typeof ErrorModule)[keyof typeof ErrorModule];
+type Type = (typeof ErrorType)[keyof typeof ErrorType];
+
+const code = (module: Module, type: Type, data: string): string =>
+  `${module}${type.code}${data}`;
+
+const { System, User } = ErrorModule;
+
+// The single registry of every error_code.
+export const Errors = {
+  system: {
+    badRequest: code(System, ErrorType.BadRequest, '00'),
+    notFound: code(System, ErrorType.NotFound, '00'),
+    internal: code(System, ErrorType.Internal, '00'),
+    unavailable: code(System, ErrorType.Unavailable, '00'),
+    timeout: code(System, ErrorType.Timeout, '00'),
+  },
+  // data: 01 email, 02 name, 03 id
+  user: {
+    invalidEmail: code(User, ErrorType.BadRequest, '01'),
+    invalidName: code(User, ErrorType.BadRequest, '02'),
+    invalidId: code(User, ErrorType.BadRequest, '03'),
+    emailTaken: code(User, ErrorType.Conflict, '01'),
+    notFound: code(User, ErrorType.NotFound, '03'),
+  },
+} as const;
+
+export class AppError extends Error {
+  readonly status: number;
+  readonly publicMessage: string;
+
+  constructor(
+    readonly errorCode: string,
+    // Internal reason, for logs. Never send it to a client.
+    readonly detail: string,
+  ) {
+    super(detail);
+    this.name = 'AppError';
+    const type =
+      Object.values(ErrorType).find(
+        (item) => item.code === errorCode.slice(2, 4),
+      ) ?? ErrorType.Internal;
+    this.status = type.status;
+    this.publicMessage = `${type.message}, please try again`;
+  }
+}
