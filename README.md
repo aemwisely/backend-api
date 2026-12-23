@@ -13,7 +13,9 @@ HTTP ──> api-gateway ──RabbitMQ──> auth-service ──RabbitMQ──
 apps/
   api-gateway/src/
     common/filters/            HttpErrorFilter
+    common/access/             AccessGuard, @RequirePermission()
     modules/user/              HTTP endpoint, เรียก user-service ผ่าน queue
+    modules/role/              จัดการ role / permission (SYSTEM เท่านั้น)
     modules/auth/              login และ JWKS (public key)
   auth-service/src/
     modules/auth/              ออก access token (ที่เดียวที่ถือ private key) ไม่มี database
@@ -25,9 +27,10 @@ apps/
       infrastructure/          adapter: TypeORM entity, repository
       presentation/            adapter: RabbitMQ message handler
       user.module.ts           ผูก port เข้ากับ adapter
+    modules/role/              role, permission และสิทธิ์ของ user (โครงเดียวกับ modules/user)
 libs/
   auth/        JwtAuthModule, @Public(), ตัวเลือก sign / verify ของ JWT
-  common/      AppError และทะเบียน error_code (TypeScript ล้วน)
+  common/      AppError, ทะเบียน error_code, ชื่อ role / permission (TypeScript ล้วน)
   contracts/   ชื่อ queue, message pattern, DTO ที่ใช้ร่วมกันระหว่าง app
   database/    DatabaseModule.forRoot(), databaseOptions() (อ่าน DB_*)
   logging/     LoggingModule.forRoot() (nestjs-pino)
@@ -136,11 +139,15 @@ curl -X POST http://127.0.0.1:3000/api/v1/auth/login \
 
 AUTH='authorization: Bearer <access_token>'
 curl -H "$AUTH" 'http://127.0.0.1:3000/api/v1/users?page=1&limit=10'
+curl -H "$AUTH" http://127.0.0.1:3000/api/v1/users/me      # เจ้าของ token
 curl -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>
 curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id> \
   -H 'content-type: application/json' \
   -d '{"first_name":"Anna"}'
-curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204
+curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id> \
+  -H 'content-type: application/json' \
+  -d '{"is_active":false}'                                        # ปิดใช้งานตัวเอง
+curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต้องเป็น ADMIN หรือ SYSTEM
 ```
 
 - `GET /users` รับ `page` (1), `limit` (10, สูงสุด 100) และ `pagination` (true) ตอบ `{ result, count, page, limit, page_count }` ถ้า `pagination=false` จะคืนทุกแถว
@@ -157,6 +164,43 @@ curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204
 ทุก endpoint ของ api-gateway ต้องมี token ยกเว้นที่ใส่ `@Public()` (ตอนนี้คือ `POST /users`, login และ JWKS) endpoint ใหม่จึงถูกป้องกันเสมอ
 
 ค่าที่ผู้ตรวจต้องเช็ก: `alg` = `RS256`, `iss` = `auth-service`, `aud` = `idea` และ `exp` ส่วน `sub` คือ user id
+
+## Authorization (RBAC)
+
+| ทำอะไร | USER | ADMIN | SYSTEM |
+|---|---|---|---|
+| ดู / แก้ / ปิดใช้งานตัวเอง | ได้ | ได้ | ได้ |
+| ดูรายการและข้อมูลคนอื่น (`user:read`) | - | ได้ | ได้ |
+| ลบคนอื่น (`user:delete`) | - | ได้ | ได้ |
+| แก้ / ปิด / เปิดใช้งานคนอื่น (`user:update`) | - | - | ได้ |
+| จัดการ role และมอบ role | - | - | ได้ |
+
+- user ใหม่ได้ role `USER` เสมอ user หนึ่งคนมีได้หลาย role สิทธิ์นับรวมกัน
+- `SYSTEM` ผ่านทุกการตรวจสิทธิ์ user ที่เป็น SYSTEM ไม่แสดงให้คนอื่นเห็น: ไม่อยู่ในรายการและ `count` และตอบ 404 เมื่อดูหรือลบ
+- ไม่มีใครลบตัวเองได้ ให้ปิดใช้งานแทน ผู้ที่ปิดแล้ว login ไม่ได้ SYSTEM เปิดคืนได้ด้วย `PATCH {"is_active":true}`
+- gateway ถามสิทธิ์จาก user-service ทุก request การลบ, ปิดใช้งาน หรือเปลี่ยน role จึงมีผลทันที app หรือ repo อื่นที่ตรวจแค่ JWT จะไม่รู้จนกว่า token หมดอายุ
+
+ตั้ง SYSTEM คนแรก (สมัครผ่าน API ก่อน แล้วเปลี่ยน email ในคำสั่ง):
+
+```bash
+yarn typeorm query "INSERT INTO user_roles (user_id, role) SELECT id, 'SYSTEM' FROM users WHERE email = 'ann@example.com' AND deleted_at IS NULL RETURNING user_id"
+```
+
+จากนั้น SYSTEM จัดการ role ผ่าน API:
+
+| Endpoint | Body |
+|---|---|
+| `GET /permissions` | |
+| `GET /roles` | |
+| `POST /roles` | `{ "name": "SUPPORT", "permissions": ["user:read"] }` |
+| `PUT /roles/:name/permissions` | `{ "permissions": [] }` แทนที่ทั้งชุด |
+| `DELETE /roles/:name` | ลบไม่ได้ถ้ายังมีคนใช้ หรือเป็น role เริ่มต้น |
+| `GET /users/:id/roles` | |
+| `PUT /users/:id/roles` | `{ "roles": ["USER", "ADMIN"] }` แทนที่ทั้งชุด |
+
+เพิ่ม permission ใหม่: เพิ่มใน `libs/common/src/access.ts`, เพิ่มแถวในตาราง `permissions` ด้วย migration แล้วใส่ `@RequirePermission()` ที่ endpoint ถ้า endpoint ไม่ใส่ ใครที่ login แล้วก็เรียกได้
+
+## ใช้ token ที่อื่น
 
 ### ใช้ token ใน app อื่นของ monorepo นี้ (HTTP)
 
@@ -197,6 +241,7 @@ payload.sub; // user id
 | 00 | System (กลาง) |
 | 01 | Auth |
 | 02 | User |
+| 03 | Role |
 
 | `TT` | HTTP status |
 |---|---|
@@ -210,8 +255,9 @@ payload.sub; // user id
 | 54 | 504 |
 
 `DD` คือชนิดข้อมูล กำหนดแยกในแต่ละ module โดย `00` = ไม่เจาะจง
-Auth: `01` email / password, `02` access token
+Auth: `01` email / password, `02` access token, `03` permission
 User: `01` email, `02` first_name / last_name, `03` id, `04` password
+Role: `01` ชื่อ role, `02` permission, `03` user ที่ใช้ role
 
 - เพิ่ม code ใหม่ที่ `libs/common/src/errors.ts` ที่เดียว แล้ว `throw new AppError(Errors.<module>.<name>, 'สาเหตุสำหรับ log')`
 - error จาก validation ให้ใส่ `context: { errorCode }` ที่ decorator ของ DTO
@@ -250,7 +296,6 @@ migration ไม่รันอัตโนมัติตอน app start ต�
 ## ข้อจำกัดปัจจุบัน
 
 - RabbitMQ ใช้ auto-ack เหมาะกับ request/reply เท่านั้น ถ้าเพิ่ม event ต้องใช้ manual ack และ dead-letter queue
-- access token ยกเลิกก่อนหมดอายุไม่ได้ (รวมถึงหลังลบ user) และยังไม่มี refresh token / logout
-- ยังไม่มีการตรวจสิทธิ์: user ที่ login แล้วแก้หรือลบ user คนอื่นได้
-- login ไม่เช็ก `is_active` เพราะยังไม่มีวิธีเปิดใช้งาน user และยังไม่จำกัดจำนวนครั้งที่ลอง
+- ยังไม่มี refresh token / logout
+- login ยังไม่จำกัดจำนวนครั้งที่ลอง
 - ยังไม่มี health check และ Dockerfile ของแต่ละ app

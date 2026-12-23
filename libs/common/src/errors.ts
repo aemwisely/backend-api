@@ -5,6 +5,7 @@ export const ErrorModule = {
   System: '00',
   Auth: '01',
   User: '02',
+  Role: '03',
 } as const;
 
 // TT is the HTTP status without its middle digit: 409 -> "49".
@@ -26,7 +27,7 @@ type Type = (typeof ErrorType)[keyof typeof ErrorType];
 const code = (module: Module, type: Type, data: string): string =>
   `${module}${type.code}${data}`;
 
-const { System, Auth, User } = ErrorModule;
+const { System, Auth, User, Role } = ErrorModule;
 
 // The single registry of every error_code.
 export const Errors = {
@@ -37,11 +38,12 @@ export const Errors = {
     unavailable: code(System, ErrorType.Unavailable, '00'),
     timeout: code(System, ErrorType.Timeout, '00'),
   },
-  // data: 01 email or password, 02 access token
+  // data: 01 email or password, 02 access token, 03 permission
   auth: {
     invalidLogin: code(Auth, ErrorType.BadRequest, '01'),
     invalidCredentials: code(Auth, ErrorType.Unauthorized, '01'),
     invalidToken: code(Auth, ErrorType.Unauthorized, '02'),
+    forbidden: code(Auth, ErrorType.Forbidden, '03'),
   },
   // data: 01 email, 02 first or last name, 03 id, 04 password
   user: {
@@ -51,6 +53,15 @@ export const Errors = {
     invalidPassword: code(User, ErrorType.BadRequest, '04'),
     emailTaken: code(User, ErrorType.Conflict, '01'),
     notFound: code(User, ErrorType.NotFound, '03'),
+  },
+  // data: 01 name, 02 permission, 03 users of the role
+  role: {
+    invalidName: code(Role, ErrorType.BadRequest, '01'),
+    invalidPermission: code(Role, ErrorType.BadRequest, '02'),
+    builtIn: code(Role, ErrorType.Forbidden, '01'),
+    notFound: code(Role, ErrorType.NotFound, '01'),
+    nameTaken: code(Role, ErrorType.Conflict, '01'),
+    inUse: code(Role, ErrorType.Conflict, '03'),
   },
 } as const;
 

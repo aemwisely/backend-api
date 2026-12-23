@@ -9,7 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { AppError, Errors } from '@app/common';
 import type { Request } from 'express';
 
-const IS_PUBLIC = 'auth:is-public';
+export const IS_PUBLIC = 'auth:is-public';
 
 /** Lets an endpoint, or a whole controller, be called without a token. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);

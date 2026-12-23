@@ -6,10 +6,10 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -19,7 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Public } from '@app/auth';
-import { AppError, Errors } from '@app/common';
+import { AppError, Errors, Permissions } from '@app/common';
 import {
   CommonFilter,
   CreateUserDto,
@@ -29,10 +29,9 @@ import {
   UserResponse,
 } from '@app/contracts';
 import { RpcClient } from '@app/messaging';
-
-const userIdPipe = new ParseUUIDPipe({
-  exceptionFactory: (reason) => new AppError(Errors.user.invalidId, reason),
-});
+import type { AuthorizedRequest } from '../../common/access/access';
+import { RequirePermission } from '../../common/access/access.guard';
+import { userIdPipe } from '../../common/user-id.pipe';
 
 @ApiTags('users')
 @Controller('users')
@@ -46,34 +45,77 @@ export class UserController {
     return this.users.send(UserPatterns.create, dto);
   }
 
+  @RequirePermission(Permissions.userRead)
   @Get()
   @ApiOkResponse({ type: UserListResponse })
-  async list(@Query() filter: CommonFilter): Promise<UserListResponse> {
-    return this.users.send(UserPatterns.list, filter);
+  async list(
+    @Req() { access }: AuthorizedRequest,
+    @Query() filter: CommonFilter,
+  ): Promise<UserListResponse> {
+    return this.users.send(UserPatterns.list, {
+      ...filter,
+      include_system: access.isSystem,
+    });
+  }
+
+  // Must stay above ':id', which would otherwise match "me".
+  @Get('me')
+  @ApiOkResponse({ type: UserResponse })
+  async me(@Req() { user, access }: AuthorizedRequest): Promise<UserResponse> {
+    return this.users.send(UserPatterns.findById, {
+      id: user.sub,
+      include_system: access.isSystem,
+    });
   }
 
   @Get(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponse })
-  async findById(@Param('id', userIdPipe) id: string): Promise<UserResponse> {
-    return this.users.send(UserPatterns.findById, id);
+  async findById(
+    @Req() { access }: AuthorizedRequest,
+    @Param('id', userIdPipe) id: string,
+  ): Promise<UserResponse> {
+    if (!access.isSelf(id)) access.assertCan(Permissions.userRead);
+    return this.users.send(UserPatterns.findById, {
+      id,
+      include_system: access.isSystem,
+    });
   }
 
   @Patch(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponse })
   async update(
+    @Req() { access }: AuthorizedRequest,
     @Param('id', userIdPipe) id: string,
     @Body() dto: UpdateUserDto,
   ): Promise<UserResponse> {
-    return this.users.send(UserPatterns.update, { ...dto, id });
+    if (!access.isSelf(id)) access.assertCan(Permissions.userUpdate);
+    return this.users.send(UserPatterns.update, {
+      ...dto,
+      id,
+      include_system: access.isSystem,
+    });
   }
 
+  @RequirePermission(Permissions.userDelete)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiNoContentResponse()
-  async delete(@Param('id', userIdPipe) id: string): Promise<void> {
-    await this.users.send<void>(UserPatterns.delete, id);
+  async delete(
+    @Req() { access }: AuthorizedRequest,
+    @Param('id', userIdPipe) id: string,
+  ): Promise<void> {
+    if (access.isSelf(id)) {
+      throw new AppError(
+        Errors.auth.forbidden,
+        'Users cannot delete themselves',
+      );
+    }
+    await this.users.send<void>(UserPatterns.delete, {
+      id,
+      include_system: access.isSystem,
+    });
   }
 }

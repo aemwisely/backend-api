@@ -1,10 +1,11 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import {
-  CommonFilter,
   CreateUserDto,
+  ListUsersMessage,
   LoginDto,
   UpdateUserMessage,
+  UserIdMessage,
   UserListResponse,
   UserPatterns,
   UserResponse,
@@ -34,9 +35,12 @@ export class UserController {
   }
 
   @MessagePattern(UserPatterns.list)
-  async list(@Payload() filter: CommonFilter): Promise<UserListResponse> {
+  async list(@Payload() filter: ListUsersMessage): Promise<UserListResponse> {
     const { page, limit, getPageCount } = filter;
-    const [data, count] = await this.listUsers.execute(filter);
+    const [data, count] = await this.listUsers.execute(
+      filter,
+      filter.include_system,
+    );
     return {
       result: data.map((user) => this.toResponse(user)),
       count,
@@ -47,19 +51,23 @@ export class UserController {
   }
 
   @MessagePattern(UserPatterns.findById)
-  async findById(@Payload() id: string): Promise<UserResponse> {
-    return this.toResponse(await this.getUser.execute(id));
+  async findById(@Payload() message: UserIdMessage): Promise<UserResponse> {
+    return this.toResponse(
+      await this.getUser.execute(message.id, message.include_system),
+    );
   }
 
   @MessagePattern(UserPatterns.update)
   async update(@Payload() message: UpdateUserMessage): Promise<UserResponse> {
-    const { id, ...changes } = message;
-    return this.toResponse(await this.updateUser.execute(id, changes));
+    const { id, include_system, ...changes } = message;
+    return this.toResponse(
+      await this.updateUser.execute(id, changes, include_system),
+    );
   }
 
   @MessagePattern(UserPatterns.delete)
-  async delete(@Payload() id: string): Promise<void> {
-    await this.deleteUser.execute(id);
+  async delete(@Payload() message: UserIdMessage): Promise<void> {
+    await this.deleteUser.execute(message.id, message.include_system);
   }
 
   @MessagePattern(UserPatterns.verifyCredentials)

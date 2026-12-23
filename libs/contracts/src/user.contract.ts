@@ -1,6 +1,7 @@
 import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
 import { Errors } from '@app/common';
 import {
+  IsBoolean,
   IsEmail,
   IsNotEmpty,
   IsOptional,
@@ -8,7 +9,9 @@ import {
   IsUUID,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
+import { CommonFilter } from './common.filter';
 
 export const USER_QUEUE = 'user_queue';
 
@@ -62,11 +65,34 @@ export class CreateUserDto {
 export class UpdateUserDto extends PartialType(
   OmitType(CreateUserDto, ['password']),
   { skipNullProperties: false },
-) {}
+) {
+  @ApiProperty({ required: false })
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsBoolean()
+  is_active?: boolean;
+}
+
+// In every message below, include_system says whether the caller may see SYSTEM users.
+// The gateway sets it from the caller's access, never from client input.
+export class UserIdMessage {
+  @IsUUID(undefined, { context: { errorCode: Errors.user.invalidId } })
+  id: string;
+
+  @IsBoolean()
+  include_system: boolean;
+}
+
+export class ListUsersMessage extends CommonFilter {
+  @IsBoolean()
+  include_system: boolean;
+}
 
 export class UpdateUserMessage extends UpdateUserDto {
   @IsUUID(undefined, { context: { errorCode: Errors.user.invalidId } })
   id: string;
+
+  @IsBoolean()
+  include_system: boolean;
 }
 
 export class UserResponse {

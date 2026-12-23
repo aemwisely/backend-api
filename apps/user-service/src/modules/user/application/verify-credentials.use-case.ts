@@ -8,8 +8,7 @@ import { verifyPassword } from './password';
 export class VerifyCredentialsUseCase {
   constructor(private readonly users: UserRepository) {}
 
-  // An unknown email and a wrong password look the same to the caller, also in timing.
-  // is_active is not checked: nothing can activate a user yet, so it would block every login.
+  // An unknown email, a wrong password and an inactive user look the same to the caller, also in timing.
   async execute(email: string, password: string): Promise<User> {
     const found = await this.users.findCredentialsByEmail(
       User.normalizeEmail(email),
@@ -19,6 +18,12 @@ export class VerifyCredentialsUseCase {
       throw new AppError(
         Errors.auth.invalidCredentials,
         found ? `Wrong password for user ${found.user.id}` : 'Unknown email',
+      );
+    }
+    if (!found.user.is_active) {
+      throw new AppError(
+        Errors.auth.invalidCredentials,
+        `User ${found.user.id} is inactive`,
       );
     }
     return found.user;

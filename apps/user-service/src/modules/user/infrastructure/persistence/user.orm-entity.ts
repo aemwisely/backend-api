@@ -39,6 +39,6 @@ export class UserOrmEntity {
   @Column({ type: 'varchar', length: 255, select: false })
   password: string;
 
-  @Column({ type: 'boolean', default: false, nullable: true })
+  @Column({ type: 'boolean', default: true })
   is_active: boolean;
 }

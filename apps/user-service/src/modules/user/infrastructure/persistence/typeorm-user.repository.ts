@@ -1,8 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AppError, Errors } from '@app/common';
+import { AppError, DEFAULT_ROLE, Errors, SYSTEM_ROLE } from '@app/common';
 import type { CommonFilter } from '@app/contracts';
-import { IsNull, QueryFailedError, Repository } from 'typeorm';
+import {
+  IsNull,
+  QueryFailedError,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
+import { UserRoleOrmEntity } from '../../../role/infrastructure/persistence/user-role.orm-entity';
 import { User, UserChanges } from '../../domain/user';
 import { UserRepository } from '../../domain/user.repository';
 import { UserOrmEntity } from './user.orm-entity';
@@ -20,14 +26,29 @@ export class TypeOrmUserRepository extends UserRepository {
 
   async create(user: User, passwordHash: string): Promise<void> {
     try {
-      await this.orm.insert({ ...user, password: passwordHash });
+      await this.orm.manager.transaction(async (manager) => {
+        await manager.insert(UserOrmEntity, {
+          ...user,
+          password: passwordHash,
+        });
+        await manager.insert(UserRoleOrmEntity, {
+          user_id: user.id,
+          role: DEFAULT_ROLE,
+        });
+      });
     } catch (error) {
       throw this.translateError(error);
     }
   }
 
-  async queryUserPagination(filter: CommonFilter): Promise<[User[], number]> {
-    const [data, count] = await this.findAllWithPagination(filter);
+  async queryUserPagination(
+    filter: CommonFilter,
+    includeSystem: boolean,
+  ): Promise<[User[], number]> {
+    const [data, count] = await this.findAllWithPagination(
+      filter,
+      includeSystem,
+    );
 
     return [data.map((row) => this.toDomain(row)), count];
   }
@@ -43,8 +64,10 @@ export class TypeOrmUserRepository extends UserRepository {
     return row && { user: this.toDomain(row), passwordHash: row.password };
   }
 
-  async findById(id: string): Promise<User | null> {
-    const row = await this.orm.findOneBy({ id });
+  async findById(id: string, includeSystem: boolean): Promise<User | null> {
+    const row = await this.visibleUsers(includeSystem)
+      .andWhere('u.id = :id', { id })
+      .getOne();
     return row && this.toDomain(row);
   }
 
@@ -57,7 +80,7 @@ export class TypeOrmUserRepository extends UserRepository {
         throw this.translateError(error);
       }
     }
-    return this.findById(id);
+    return this.findById(id, true);
   }
 
   async delete(id: string): Promise<boolean> {
@@ -70,10 +93,10 @@ export class TypeOrmUserRepository extends UserRepository {
 
   private async findAllWithPagination(
     filter: CommonFilter,
+    includeSystem: boolean,
   ): Promise<[UserOrmEntity[], number]> {
     const { pagination, getOffset, limit } = filter;
-    const queryBuilder = this.orm
-      .createQueryBuilder('u')
+    const queryBuilder = this.visibleUsers(includeSystem)
       .orderBy('u.created_at', 'DESC')
       // Tie-breaker: keeps pages stable when created_at is equal.
       .addOrderBy('u.id', 'DESC');
@@ -83,6 +106,18 @@ export class TypeOrmUserRepository extends UserRepository {
     }
 
     return queryBuilder.getManyAndCount();
+  }
+
+  private visibleUsers(
+    includeSystem: boolean,
+  ): SelectQueryBuilder<UserOrmEntity> {
+    const queryBuilder = this.orm.createQueryBuilder('u');
+    return includeSystem
+      ? queryBuilder
+      : queryBuilder.where(
+          'NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = :systemRole)',
+          { systemRole: SYSTEM_ROLE },
+        );
   }
 
   private toDomain(row: UserOrmEntity): User {

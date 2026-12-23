@@ -16,7 +16,7 @@ describe('User use cases', () => {
     'a@example.com',
     'Ann',
     null,
-    false,
+    true,
     new Date(),
     new Date(),
   );
@@ -46,7 +46,7 @@ describe('User use cases', () => {
       email: 'a@example.com',
       first_name: 'Ann',
       last_name: null,
-      is_active: false,
+      is_active: true,
     });
     expect(created.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
     expect(created).not.toHaveProperty('password');
@@ -75,44 +75,52 @@ describe('User use cases', () => {
     repository.queryUserPagination.mockResolvedValue([[user], 1]);
 
     await expect(
-      new ListUsersUseCase(repository).execute(filter),
+      new ListUsersUseCase(repository).execute(filter, false),
     ).resolves.toEqual([[user], 1]);
-    expect(repository.queryUserPagination).toHaveBeenCalledWith(filter);
+    expect(repository.queryUserPagination).toHaveBeenCalledWith(filter, false);
   });
 
   it('gets a user, or reports not found', async () => {
     const getUser = new GetUserUseCase(repository);
     repository.findById.mockResolvedValueOnce(user).mockResolvedValueOnce(null);
 
-    await expect(getUser.execute(user.id)).resolves.toBe(user);
-    await expect(getUser.execute('missing')).rejects.toMatchObject(notFound);
+    await expect(getUser.execute(user.id, false)).resolves.toBe(user);
+    await expect(getUser.execute('missing', false)).rejects.toMatchObject(
+      notFound,
+    );
   });
 
   it('updates only the given fields, normalized', async () => {
     const updateUser = new UpdateUserUseCase(repository);
-    repository.update.mockResolvedValueOnce(user).mockResolvedValueOnce(null);
+    repository.findById.mockResolvedValueOnce(user).mockResolvedValueOnce(null);
+    repository.update.mockResolvedValueOnce(user);
 
     await expect(
-      updateUser.execute(user.id, { first_name: ' Kat ' }),
+      updateUser.execute(user.id, { first_name: ' Kat ' }, false),
     ).resolves.toBe(user);
     expect(repository.update).toHaveBeenCalledWith(user.id, {
       first_name: 'Kat',
     });
 
-    await expect(updateUser.execute('missing', {})).rejects.toMatchObject(
-      notFound,
-    );
     await expect(
-      updateUser.execute(user.id, { first_name: ' ' }),
+      updateUser.execute('missing', {}, false),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      updateUser.execute(user.id, { first_name: ' ' }, false),
     ).rejects.toMatchObject(invalidName);
   });
 
   it('deletes a user, or reports not found', async () => {
     const deleteUser = new DeleteUserUseCase(repository);
-    repository.delete.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    repository.findById.mockResolvedValueOnce(user).mockResolvedValueOnce(null);
+    repository.delete.mockResolvedValueOnce(true);
 
-    await expect(deleteUser.execute(user.id)).resolves.toBeUndefined();
-    await expect(deleteUser.execute('missing')).rejects.toMatchObject(notFound);
+    await expect(deleteUser.execute(user.id, false)).resolves.toBeUndefined();
+    await expect(deleteUser.execute('missing', false)).rejects.toMatchObject(
+      notFound,
+    );
+    // A hidden SYSTEM user looks missing and must stay untouched.
+    expect(repository.delete).toHaveBeenCalledTimes(1);
   });
 
   it('verifies credentials, with one error for every mismatch', async () => {
@@ -122,7 +130,11 @@ describe('User use cases', () => {
     repository.findCredentialsByEmail
       .mockResolvedValueOnce({ user, passwordHash })
       .mockResolvedValueOnce({ user, passwordHash })
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        user: { ...user, is_active: false },
+        passwordHash,
+      });
 
     await expect(verify.execute(' A@Example.com', 'secret-123')).resolves.toBe(
       user,
@@ -136,5 +148,8 @@ describe('User use cases', () => {
     await expect(verify.execute('no@x.co', 'secret-123')).rejects.toMatchObject(
       invalid,
     );
+    await expect(
+      verify.execute(user.email, 'secret-123'),
+    ).rejects.toMatchObject(invalid);
   });
 });

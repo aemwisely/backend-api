@@ -5,6 +5,7 @@ export interface UserChanges {
   email?: string;
   first_name?: string;
   last_name?: string | null;
+  is_active?: boolean;
 }
 
 // The password is deliberately absent: its hash only ever goes into the database.
@@ -30,7 +31,7 @@ export class User {
       User.normalizeEmail(email),
       User.normalizeFirstName(firstName),
       User.normalizeLastName(lastName),
-      false,
+      true,
       now,
       now,
     );
@@ -38,7 +39,7 @@ export class User {
 
   // Applies the same rules as create to the given fields only.
   static normalizeChanges(changes: UserChanges): UserChanges {
-    const { email, first_name, last_name } = changes;
+    const { email, first_name, last_name, is_active } = changes;
     return {
       ...(email !== undefined && { email: User.normalizeEmail(email) }),
       ...(first_name !== undefined && {
@@ -47,6 +48,7 @@ export class User {
       ...(last_name !== undefined && {
         last_name: User.normalizeLastName(last_name),
       }),
+      ...(is_active !== undefined && { is_active }),
     };
   }
 

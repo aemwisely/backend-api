@@ -7,7 +7,10 @@ import { UserRepository } from '../domain/user.repository';
 export class ListUsersUseCase {
   constructor(private readonly users: UserRepository) {}
 
-  async execute(filter: CommonFilter): Promise<[User[], number]> {
-    return this.users.queryUserPagination(filter);
+  async execute(
+    filter: CommonFilter,
+    includeSystem: boolean,
+  ): Promise<[User[], number]> {
+    return this.users.queryUserPagination(filter, includeSystem);
   }
 }
