@@ -3,12 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { Public } from '@app/auth';
 import type { AuthenticatedRequest } from '@app/auth';
-import {
-  ModulePatterns,
-  RolePatterns,
-  UserAccess,
-  UserPatterns,
-} from '@app/contracts';
+import { ModulePatterns, RolePatterns, UserAccess } from '@app/contracts';
 import { RpcClient } from '@app/messaging';
 import type { NextFunction, Response } from 'express';
 import type { Server } from 'node:http';
@@ -116,12 +111,25 @@ describe('user and role endpoints', () => {
     await http.get('/users').expect(404);
   });
 
-  it('GET /users/me returns the user that owns the token', async () => {
-    as(USER);
-    await request(app.getHttpServer()).get('/users/me').expect(200);
-    expect(send).toHaveBeenLastCalledWith(UserPatterns.findById, {
-      id: SELF,
-      include_system: false,
-    });
+  it('finds a SYSTEM user only for that user, also when SYSTEM asks', async () => {
+    as(SYSTEM);
+    const http = request(app.getHttpServer());
+    const lastMessage = () => (send.mock.lastCall as [string, object])[1];
+
+    for (const path of ['/users/me', `/users/${SELF}`]) {
+      await http.get(path).expect(200);
+      expect(lastMessage()).toEqual({ id: SELF, include_system: true });
+    }
+    await http.patch(`/users/${SELF}`).expect(200);
+    expect(lastMessage()).toMatchObject({ id: SELF, include_system: true });
+
+    await http.get('/users').expect(200);
+    expect(lastMessage()).toMatchObject({ include_system: false });
+    await http.get(`/users/${OTHER}`).expect(200);
+    expect(lastMessage()).toEqual({ id: OTHER, include_system: false });
+    await http.patch(`/users/${OTHER}`).expect(200);
+    expect(lastMessage()).toMatchObject({ id: OTHER, include_system: false });
+    await http.delete(`/users/${OTHER}`).expect(204);
+    expect(lastMessage()).toEqual({ id: OTHER, include_system: false });
   });
 });

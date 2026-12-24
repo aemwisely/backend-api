@@ -14,7 +14,7 @@ export class ManageRolesUseCase {
   constructor(private readonly roles: RoleRepository) {}
 
   async list(): Promise<Role[]> {
-    return this.roles.list();
+    return (await this.roles.list()).filter(({ id }) => id !== SYSTEM_ROLE_ID);
   }
 
   async create(input: { name: string; permissions: string[] }): Promise<Role> {
@@ -30,10 +30,7 @@ export class ManageRolesUseCase {
   }
 
   async update(id: string, changes: RoleChanges): Promise<Role> {
-    // SYSTEM passes every check in code, so no change to it could take effect.
-    if (id === SYSTEM_ROLE_ID) {
-      throw new AppError(Errors.role.builtIn, 'SYSTEM cannot be changed');
-    }
+    this.assertVisible(id);
     this.assertGrantable(changes.permissions ?? []);
     const updated = await this.roles.update(id, {
       ...changes,
@@ -45,7 +42,8 @@ export class ManageRolesUseCase {
   }
 
   async delete(id: string): Promise<void> {
-    if (id === SYSTEM_ROLE_ID || id === DEFAULT_ROLE_ID) {
+    this.assertVisible(id);
+    if (id === DEFAULT_ROLE_ID) {
       throw new AppError(Errors.role.builtIn, `Role ${id} cannot be deleted`);
     }
     if (!(await this.roles.findById(id))) throw this.roleNotFound(id);
@@ -56,15 +54,25 @@ export class ManageRolesUseCase {
 
   async getUserRoles(userId: string): Promise<Role[]> {
     const roles = await this.roles.findUserRoles(userId);
-    if (!roles) throw this.userNotFound(userId);
+    // A SYSTEM user looks missing.
+    if (!roles || roles.some(({ id }) => id === SYSTEM_ROLE_ID)) {
+      throw this.userNotFound(userId);
+    }
     return roles;
   }
 
   async setUserRoles(userId: string, roleIds: string[]): Promise<Role[]> {
+    roleIds.forEach((id) => this.assertVisible(id));
+    await this.getUserRoles(userId);
     if (!(await this.roles.setUserRoles(userId, roleIds))) {
       throw this.userNotFound(userId);
     }
     return this.getUserRoles(userId);
+  }
+
+  /** SYSTEM answers like a role that does not exist. */
+  private assertVisible(id: string): void {
+    if (id === SYSTEM_ROLE_ID) throw this.roleNotFound(id);
   }
 
   private assertGrantable(permissions: string[]): void {

@@ -72,8 +72,8 @@ export class UpdateUserDto extends PartialType(
   is_active?: boolean;
 }
 
-// In every message below, include_system says whether the caller may see SYSTEM users.
-// The gateway sets it from the caller's access, never from client input.
+// In every message below, include_system says whether a SYSTEM user may be found.
+// The gateway sets it, never the client: true only when callers act on their own account.
 export class UserIdMessage {
   @IsUUID(undefined, { context: { errorCode: Errors.user.invalidId } })
   id: string;

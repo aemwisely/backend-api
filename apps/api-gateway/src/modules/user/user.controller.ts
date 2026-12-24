@@ -50,23 +50,20 @@ export class UserController {
   @RequirePermission(Permissions.userRead)
   @Get()
   @ApiOkResponse({ type: UserListResponse })
-  async list(
-    @Req() { access }: AuthorizedRequest,
-    @Query() filter: CommonFilter,
-  ): Promise<UserListResponse> {
+  async list(@Query() filter: CommonFilter): Promise<UserListResponse> {
     return this.users.send(UserPatterns.list, {
       ...filter,
-      include_system: access.isSystem,
+      include_system: false,
     });
   }
 
   // Must stay above ':id', which would otherwise match "me".
   @Get('me')
   @ApiOkResponse({ type: UserResponse })
-  async me(@Req() { user, access }: AuthorizedRequest): Promise<UserResponse> {
+  async me(@Req() { user }: AuthorizedRequest): Promise<UserResponse> {
     return this.users.send(UserPatterns.findById, {
       id: user.sub,
-      include_system: access.isSystem,
+      include_system: true,
     });
   }
 
@@ -87,7 +84,7 @@ export class UserController {
     if (!access.isSelf(id)) access.assertCan(Permissions.userRead);
     return this.users.send(UserPatterns.findById, {
       id,
-      include_system: access.isSystem,
+      include_system: access.isSelf(id),
     });
   }
 
@@ -103,7 +100,7 @@ export class UserController {
     return this.users.send(UserPatterns.update, {
       ...dto,
       id,
-      include_system: access.isSystem,
+      include_system: access.isSelf(id),
     });
   }
 
@@ -124,7 +121,7 @@ export class UserController {
     }
     await this.users.send<void>(UserPatterns.delete, {
       id,
-      include_system: access.isSystem,
+      include_system: false,
     });
   }
 }

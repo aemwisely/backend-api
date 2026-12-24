@@ -8,14 +8,10 @@ export interface AuthorizedRequest extends AuthenticatedRequest {
 
 /** What the caller of the current request may do. */
 export class Access {
-  readonly isSystem: boolean;
-
   constructor(
     private readonly userId: string,
     private readonly granted: UserAccess,
-  ) {
-    this.isSystem = granted.is_system;
-  }
+  ) {}
 
   isSelf(userId: string): boolean {
     // A UUID in a URL may be upper case.
@@ -35,7 +31,8 @@ export class Access {
 
   assertCan(permission: Permission): void {
     this.assertModule(permission.split(':')[0]);
-    if (!this.isSystem && !this.granted.permissions.includes(permission)) {
+    const { is_system, permissions } = this.granted;
+    if (!is_system && !permissions.includes(permission)) {
       throw new AppError(
         Errors.auth.forbidden,
         `User ${this.userId} lacks ${permission}`,

@@ -1,7 +1,10 @@
 // Framework-free: safe to import from any domain layer.
 
 // Two roles have a meaning in code, so their ids are fixed. Every other role is plain data.
-/** Passes every permission check. Its users are hidden from everyone else. */
+/**
+ * Passes every permission check. The API never shows this role or its users, not even to
+ * another SYSTEM user, and cannot grant or remove it: that takes direct database access.
+ */
 export const SYSTEM_ROLE_ID = '00000000-0000-7000-8000-000000000001';
 /** Given to every new user. */
 export const DEFAULT_ROLE_ID = '00000000-0000-7000-8000-000000000003';

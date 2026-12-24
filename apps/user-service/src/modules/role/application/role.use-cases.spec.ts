@@ -56,11 +56,43 @@ describe('Role and module use cases', () => {
   it('protects the roles that the code depends on', async () => {
     const builtIn = { errorCode: Errors.role.builtIn };
 
+    await expect(manage.delete(DEFAULT_ROLE_ID)).rejects.toMatchObject(builtIn);
+  });
+
+  it('answers as if the SYSTEM role and its users did not exist', async () => {
+    const role = (id: string) => ({
+      id,
+      name: id,
+      is_active: true,
+      permissions: [],
+    });
+    const roleMissing = { errorCode: Errors.role.notFound };
+    const userMissing = { errorCode: Errors.user.notFound };
+    const both = [role(DEFAULT_ROLE_ID), role(SYSTEM_ROLE_ID)];
+
+    roles.list.mockResolvedValue(both);
+    await expect(manage.list()).resolves.toEqual([role(DEFAULT_ROLE_ID)]);
+
     await expect(
       manage.update(SYSTEM_ROLE_ID, { is_active: false }),
-    ).rejects.toMatchObject(builtIn);
-    await expect(manage.delete(SYSTEM_ROLE_ID)).rejects.toMatchObject(builtIn);
-    await expect(manage.delete(DEFAULT_ROLE_ID)).rejects.toMatchObject(builtIn);
+    ).rejects.toMatchObject(roleMissing);
+    await expect(manage.delete(SYSTEM_ROLE_ID)).rejects.toMatchObject(
+      roleMissing,
+    );
+
+    roles.findUserRoles.mockResolvedValue(both);
+    await expect(manage.getUserRoles('system')).rejects.toMatchObject(
+      userMissing,
+    );
+    await expect(
+      manage.setUserRoles('system', [DEFAULT_ROLE_ID]),
+    ).rejects.toMatchObject(userMissing);
+
+    roles.findUserRoles.mockResolvedValue([role(DEFAULT_ROLE_ID)]);
+    await expect(
+      manage.setUserRoles('user', [DEFAULT_ROLE_ID, SYSTEM_ROLE_ID]),
+    ).rejects.toMatchObject(roleMissing);
+    expect(roles.setUserRoles).not.toHaveBeenCalled();
   });
 
   it('registers the modules at startup and keeps core modules on', async () => {

@@ -73,10 +73,20 @@ unset KEY
 
 ```bash
 yarn migration:run
-yarn start:dev user-service     # terminal 1
-yarn start:dev auth-service     # terminal 2
-yarn start:dev api-gateway      # terminal 3
+yarn seed                       # ไม่บังคับ: บัญชีสำหรับ local
+yarn start:dev:all              # รันทั้ง 3 service, Ctrl+C หยุดทั้งหมด
 ```
+
+รันทีละ service: `yarn start:dev <user-service|auth-service|api-gateway>`
+
+`yarn seed` สร้างบัญชีด้านล่าง รหัสผ่านคือ `p@SSw0rd!sHard` ทั้งคู่ รันซ้ำได้ email ที่มีอยู่แล้วจะถูกข้าม (ไม่เปลี่ยนรหัสผ่านและ role)
+
+| Email | Role |
+|---|---|
+| `system@example.com` | SYSTEM, USER |
+| `admin@example.com` | ADMIN, USER |
+
+รหัสผ่านนี้อยู่ใน source code จึงใช้ได้เฉพาะ local: seed ไม่ทำงานถ้า `DB_HOST` ไม่ใช่ `localhost`, `127.0.0.1` หรือ `::1` อย่ารันผ่าน tunnel ไปยัง database จริง
 
 ถ้าเครื่อง Apple Silicon ตั้ง `DOCKER_DEFAULT_PLATFORM=linux/amd64` ไว้ RabbitMQ จาก compose จะ start ไม่ขึ้น ให้ `unset DOCKER_DEFAULT_PLATFORM` ก่อน
 
@@ -180,13 +190,15 @@ curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต�
 - user ใหม่ได้ role `USER` เสมอ user หนึ่งคนมีได้หลาย role สิทธิ์นับรวมกัน
 - role ที่ปิดใช้งาน (`is_active: false`) ไม่ให้สิทธิ์ใด ๆ แต่ยังเก็บ permission และ user ไว้ เปิดคืนแล้วใช้ต่อได้ทันที user ยัง login ได้
 - permission ผูกกับ module (= เมนู) ชื่อเป็น `<module>:<action>` เช่น `user:read` user เห็นเมนูของ module ที่เปิดอยู่และตัวเองมี permission อย่างน้อยหนึ่งตัว
-- โค้ดอ้างถึง role `SYSTEM` และ `USER` ด้วย id คงที่ (`libs/common/src/access.ts`) SYSTEM แก้หรือลบไม่ได้ ส่วน USER ลบไม่ได้
+- โค้ดอ้างถึง role `SYSTEM` และ `USER` ด้วย id คงที่ (`libs/common/src/access.ts`) USER ลบไม่ได้
 - `role:manage` เป็นของ SYSTEM เท่านั้น มอบให้ role อื่นไม่ได้
-- `SYSTEM` ผ่านทุกการตรวจสิทธิ์ user ที่เป็น SYSTEM ไม่แสดงให้คนอื่นเห็น: ไม่อยู่ในรายการและ `count` และตอบ 404 เมื่อดูหรือลบ
+- `SYSTEM` ผ่านทุกการตรวจสิทธิ์ และ API ไม่แสดง role นี้กับ user ที่ถืออยู่ให้ใครเห็น รวมถึง SYSTEM คนอื่น: ไม่อยู่ใน `GET /roles`, `GET /users` และ `count` และตอบ 404 เมื่ออ้างถึงด้วย id เห็นได้แค่บัญชีของตัวเอง (`GET /users/me`)
+- มอบหรือถอน `SYSTEM` ผ่าน API ไม่ได้ ต้องทำใน database (คำสั่งด้านล่าง)
+- สมัครด้วย email ของ user ที่เป็น SYSTEM ยังได้ 409 เหมือน email อื่นที่ถูกใช้แล้ว จึงควรใช้ email ที่เดาไม่ได้
 - ไม่มีใครลบตัวเองได้ ให้ปิดใช้งานแทน ผู้ที่ปิดแล้ว login ไม่ได้ SYSTEM เปิดคืนได้ด้วย `PATCH {"is_active":true}`
 - gateway ถามสิทธิ์จาก user-service ทุก request การลบ, ปิดใช้งาน หรือเปลี่ยน role จึงมีผลทันที app หรือ repo อื่นที่ตรวจแค่ JWT จะไม่รู้จนกว่า token หมดอายุ
 
-ตั้ง SYSTEM คนแรก (สมัครผ่าน API ก่อน แล้วเปลี่ยน email ในคำสั่ง):
+มอบ SYSTEM (สมัครผ่าน API ก่อน แล้วเปลี่ยน email ในคำสั่ง):
 
 ```bash
 yarn typeorm query "INSERT INTO user_roles (user_id, role_id) SELECT id, '00000000-0000-7000-8000-000000000001' FROM users WHERE email = 'ann@example.com' AND deleted_at IS NULL RETURNING user_id"
