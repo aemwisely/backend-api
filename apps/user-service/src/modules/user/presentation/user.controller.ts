@@ -3,7 +3,6 @@ import { MessagePattern, Payload } from '@nestjs/microservices';
 import {
   CreateUserDto,
   ListUsersMessage,
-  LoginDto,
   UpdateUserMessage,
   UserIdMessage,
   UserListResponse,
@@ -15,7 +14,6 @@ import { DeleteUserUseCase } from '../application/delete-user.use-case';
 import { GetUserUseCase } from '../application/get-user.use-case';
 import { ListUsersUseCase } from '../application/list-users.use-case';
 import { UpdateUserUseCase } from '../application/update-user.use-case';
-import { VerifyCredentialsUseCase } from '../application/verify-credentials.use-case';
 import { User } from '../domain/user';
 
 @Controller()
@@ -26,7 +24,6 @@ export class UserController {
     private readonly getUser: GetUserUseCase,
     private readonly updateUser: UpdateUserUseCase,
     private readonly deleteUser: DeleteUserUseCase,
-    private readonly verifyCredentials: VerifyCredentialsUseCase,
   ) {}
 
   @MessagePattern(UserPatterns.create)
@@ -68,13 +65,6 @@ export class UserController {
   @MessagePattern(UserPatterns.delete)
   async delete(@Payload() message: UserIdMessage): Promise<void> {
     await this.deleteUser.execute(message.id, message.include_system);
-  }
-
-  @MessagePattern(UserPatterns.verifyCredentials)
-  async verify(@Payload() dto: LoginDto): Promise<UserResponse> {
-    return this.toResponse(
-      await this.verifyCredentials.execute(dto.email, dto.password),
-    );
   }
 
   private toResponse(user: User): UserResponse {

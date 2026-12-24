@@ -21,13 +21,14 @@ export const UserPatterns = {
   findById: 'user.find-by-id',
   update: 'user.update',
   delete: 'user.delete',
-  verifyCredentials: 'user.verify-credentials',
 } as const;
 
 // `context` tells the validation pipe which error_code a failed field maps to.
 const email = { context: { errorCode: Errors.user.invalidEmail } };
 const name = { context: { errorCode: Errors.user.invalidName } };
-const password = { context: { errorCode: Errors.user.invalidPassword } };
+export const passwordError = {
+  context: { errorCode: Errors.user.invalidPassword },
+};
 
 export class CreateUserDto {
   @ApiProperty({ format: 'email', maxLength: 254, example: 'ann@example.com' })
@@ -54,9 +55,9 @@ export class CreateUserDto {
   last_name?: string | null;
 
   @ApiProperty({ format: 'password', minLength: 8, maxLength: 128 })
-  @IsString(password)
-  @MinLength(8, password)
-  @MaxLength(128, password)
+  @IsString(passwordError)
+  @MinLength(8, passwordError)
+  @MaxLength(128, passwordError)
   password: string;
 }
 

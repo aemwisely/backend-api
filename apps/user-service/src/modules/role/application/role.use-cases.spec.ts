@@ -110,13 +110,14 @@ describe('Role and module use cases', () => {
 
   it('shows menus of enabled modules on which the user has a permission', async () => {
     const access = new GetAccessUseCase(roles, modules);
-    const codes = async () => (await access.menus('id')).map((m) => m.code);
+    const caller = { user_id: 'id', session_id: 'session' };
+    const codes = async () => (await access.menus(caller)).map((m) => m.code);
 
     roles.findAccess.mockResolvedValue({
       role_ids: ['x'],
       permissions: ['user:read'],
     });
-    await expect(access.menus('id')).resolves.toEqual([
+    await expect(access.menus(caller)).resolves.toEqual([
       { code: 'user', name: 'Users', permissions: ['user:read'] },
     ]);
     roles.findAccess.mockResolvedValue({ role_ids: ['x'], permissions: [] });

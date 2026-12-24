@@ -11,10 +11,11 @@ export type RoleChanges = Partial<Omit<Role, 'id'>>;
 export abstract class RoleRepository {
   /**
    * Permissions come from active roles only.
-   * Null when the user is missing, deleted or inactive.
+   * Null when the user is missing, deleted or inactive, or the session has ended.
    */
   abstract findAccess(
     userId: string,
+    sessionId: string,
   ): Promise<{ role_ids: string[]; permissions: string[] } | null>;
   abstract list(): Promise<Role[]>;
   abstract findById(id: string): Promise<Role | null>;

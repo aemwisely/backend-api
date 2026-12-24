@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { jwtSignOptions } from '@app/auth';
 import { USER_QUEUE } from '@app/contracts';
 import { MessagingModule } from '@app/messaging';
-import { LoginUseCase } from './application/login.use-case';
+import { TokenUseCase } from './application/token.use-case';
 import { AuthController } from './presentation/auth.controller';
 
 @Module({
@@ -17,6 +17,6 @@ import { AuthController } from './presentation/auth.controller';
     MessagingModule.register(USER_QUEUE),
   ],
   controllers: [AuthController],
-  providers: [LoginUseCase],
+  providers: [TokenUseCase],
 })
 export class AuthModule {}

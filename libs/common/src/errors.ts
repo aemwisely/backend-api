@@ -10,6 +10,7 @@ export const ErrorModule = {
 } as const;
 
 // TT is the HTTP status without its middle digit: 409 -> "49".
+// 429 would be "49" too, so it drops the last digit instead: "42".
 // error_message is deliberately generic; the real reason goes to the logs only.
 export const ErrorType = {
   BadRequest: { code: '40', status: 400, message: 'Bad request' },
@@ -17,6 +18,7 @@ export const ErrorType = {
   Forbidden: { code: '43', status: 403, message: 'Forbidden' },
   NotFound: { code: '44', status: 404, message: 'Not found' },
   Conflict: { code: '49', status: 409, message: 'Conflict' },
+  TooManyRequests: { code: '42', status: 429, message: 'Too many requests' },
   Internal: { code: '50', status: 500, message: 'Internal server error' },
   Unavailable: { code: '53', status: 503, message: 'Service unavailable' },
   Timeout: { code: '54', status: 504, message: 'Gateway timeout' },
@@ -39,12 +41,16 @@ export const Errors = {
     unavailable: code(System, ErrorType.Unavailable, '00'),
     timeout: code(System, ErrorType.Timeout, '00'),
   },
-  // data: 01 email or password, 02 access token, 03 permission
+  // data: 01 email or password, 02 access token, 03 permission, 04 refresh token,
+  // 06 current password
   auth: {
     invalidLogin: code(Auth, ErrorType.BadRequest, '01'),
     invalidCredentials: code(Auth, ErrorType.Unauthorized, '01'),
     invalidToken: code(Auth, ErrorType.Unauthorized, '02'),
     forbidden: code(Auth, ErrorType.Forbidden, '03'),
+    invalidRefreshToken: code(Auth, ErrorType.Unauthorized, '04'),
+    wrongPassword: code(Auth, ErrorType.BadRequest, '06'),
+    tooManyAttempts: code(Auth, ErrorType.TooManyRequests, '01'),
   },
   // data: 01 email, 02 first or last name, 03 id, 04 password
   user: {

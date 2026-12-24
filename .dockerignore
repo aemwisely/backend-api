@@ -1,0 +1,8 @@
+# Secrets must never end up in an image layer.
+.env*
+**/*.pem
+**/*.key
+.git
+node_modules
+dist
+coverage

@@ -12,6 +12,8 @@ import { RoleOrmEntity } from './infrastructure/persistence/role.orm-entity';
 import { TypeOrmModuleRepository } from './infrastructure/persistence/typeorm-module.repository';
 import { TypeOrmRoleRepository } from './infrastructure/persistence/typeorm-role.repository';
 import { UserRoleOrmEntity } from './infrastructure/persistence/user-role.orm-entity';
+import { AccessController } from './presentation/access.controller';
+import { ModuleController } from './presentation/module.controller';
 import { RoleController } from './presentation/role.controller';
 
 @Module({
@@ -24,7 +26,7 @@ import { RoleController } from './presentation/role.controller';
       UserRoleOrmEntity,
     ]),
   ],
-  controllers: [RoleController],
+  controllers: [AccessController, ModuleController, RoleController],
   providers: [
     GetAccessUseCase,
     ManageRolesUseCase,

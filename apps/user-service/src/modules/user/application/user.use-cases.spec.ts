@@ -1,14 +1,13 @@
 import { Errors } from '@app/common';
 import { CommonFilter } from '@app/contracts';
+import { verifyPassword } from '../../credential/application/password';
 import { User } from '../domain/user';
 import { UserRepository } from '../domain/user.repository';
 import { CreateUserUseCase } from './create-user.use-case';
 import { DeleteUserUseCase } from './delete-user.use-case';
 import { GetUserUseCase } from './get-user.use-case';
 import { ListUsersUseCase } from './list-users.use-case';
-import { hashPassword, verifyPassword } from './password';
 import { UpdateUserUseCase } from './update-user.use-case';
-import { VerifyCredentialsUseCase } from './verify-credentials.use-case';
 
 describe('User use cases', () => {
   const user = new User(
@@ -121,35 +120,5 @@ describe('User use cases', () => {
     );
     // A hidden SYSTEM user looks missing and must stay untouched.
     expect(repository.delete).toHaveBeenCalledTimes(1);
-  });
-
-  it('verifies credentials, with one error for every mismatch', async () => {
-    const verify = new VerifyCredentialsUseCase(repository);
-    const invalid = { errorCode: Errors.auth.invalidCredentials };
-    const passwordHash = await hashPassword('secret-123');
-    repository.findCredentialsByEmail
-      .mockResolvedValueOnce({ user, passwordHash })
-      .mockResolvedValueOnce({ user, passwordHash })
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        user: { ...user, is_active: false },
-        passwordHash,
-      });
-
-    await expect(verify.execute(' A@Example.com', 'secret-123')).resolves.toBe(
-      user,
-    );
-    expect(repository.findCredentialsByEmail).toHaveBeenCalledWith(
-      'a@example.com',
-    );
-    await expect(verify.execute(user.email, 'wrong')).rejects.toMatchObject(
-      invalid,
-    );
-    await expect(verify.execute('no@x.co', 'secret-123')).rejects.toMatchObject(
-      invalid,
-    );
-    await expect(
-      verify.execute(user.email, 'secret-123'),
-    ).rejects.toMatchObject(invalid);
   });
 });

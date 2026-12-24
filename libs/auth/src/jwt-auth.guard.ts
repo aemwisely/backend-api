@@ -17,6 +17,8 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 export interface AccessTokenClaims {
   /** User id */
   sub: string;
+  /** Session id: the token is worthless to the gateway once this session has ended. */
+  sid: string;
   iat: number;
   exp: number;
 }

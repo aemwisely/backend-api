@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { databaseOptions } from '@app/database';
 import { DataSource } from 'typeorm';
+import { LoginAttemptOrmEntity } from '../modules/credential/infrastructure/persistence/login-attempt.orm-entity';
+import { SessionOrmEntity } from '../modules/credential/infrastructure/persistence/session.orm-entity';
 import { ModuleOrmEntity } from '../modules/role/infrastructure/persistence/module.orm-entity';
 import { PermissionOrmEntity } from '../modules/role/infrastructure/persistence/permission.orm-entity';
 import { RolePermissionOrmEntity } from '../modules/role/infrastructure/persistence/role-permission.orm-entity';
@@ -18,6 +20,8 @@ export default new DataSource({
     PermissionOrmEntity,
     RolePermissionOrmEntity,
     UserRoleOrmEntity,
+    SessionOrmEntity,
+    LoginAttemptOrmEntity,
   ],
   migrations: [join(__dirname, 'migrations/*.js')],
 });

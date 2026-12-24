@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { APP_MODULES, AppError, Errors, SYSTEM_ROLE_ID } from '@app/common';
-import type { MenuResponse, UserAccess } from '@app/contracts';
+import type { AccessQuery, MenuResponse, UserAccess } from '@app/contracts';
 import { ModuleRepository } from '../domain/module.repository';
 import { RoleRepository } from '../domain/role.repository';
 
@@ -11,15 +11,15 @@ export class GetAccessUseCase {
     private readonly modules: ModuleRepository,
   ) {}
 
-  async execute(userId: string): Promise<UserAccess> {
+  async execute({ user_id, session_id }: AccessQuery): Promise<UserAccess> {
     const [access, modules] = await Promise.all([
-      this.roles.findAccess(userId),
+      this.roles.findAccess(user_id, session_id),
       this.modules.listEnabled(),
     ]);
     if (!access) {
       throw new AppError(
         Errors.auth.invalidToken,
-        `User ${userId} is missing or inactive`,
+        `User ${user_id} is missing or inactive, or session ${session_id} has ended`,
       );
     }
     return {
@@ -30,8 +30,8 @@ export class GetAccessUseCase {
   }
 
   /** One menu per enabled module on which the user has at least one permission. */
-  async menus(userId: string): Promise<MenuResponse[]> {
-    const access = await this.execute(userId);
+  async menus(query: AccessQuery): Promise<MenuResponse[]> {
+    const access = await this.execute(query);
     return APP_MODULES.filter(({ code }) => access.modules.includes(code))
       .map(({ code, name, permissions }) => ({
         code,

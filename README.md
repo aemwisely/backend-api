@@ -4,7 +4,7 @@ NestJS monorepo แบบ Microservices: TypeORM, PostgreSQL, RabbitMQ, Hexagona
 
 ```
 HTTP ──> api-gateway ──RabbitMQ (request/reply)──> user-service ──> PostgreSQL
-HTTP ──> api-gateway ──RabbitMQ──> auth-service ──RabbitMQ──> user-service   (login)
+HTTP ──> api-gateway ──RabbitMQ──> auth-service ──RabbitMQ──> user-service   (login, refresh, logout)
 ```
 
 ## โครงสร้าง
@@ -14,9 +14,10 @@ apps/
   api-gateway/src/
     common/filters/            HttpErrorFilter
     common/access/             AccessGuard, @RequirePermission(), @InModule()
-    modules/user/              HTTP endpoint, เรียก user-service ผ่าน queue
-    modules/role/              จัดการ role / permission (SYSTEM เท่านั้น)
-    modules/auth/              login และ JWKS (public key)
+    modules/auth/              /auth: login, refresh, logout, JWKS
+    modules/account/           /auth: บัญชีของผู้เรียกเอง (register, me, password)
+    modules/user/              /users: จัดการ user คนอื่น ต้องมี permission ทุก endpoint
+    modules/role/              /roles, /modules, /users/:id/roles (SYSTEM เท่านั้น)
   auth-service/src/
     modules/auth/              ออก access token (ที่เดียวที่ถือ private key) ไม่มี database
   user-service/src/
@@ -28,13 +29,14 @@ apps/
       presentation/            adapter: RabbitMQ message handler
       user.module.ts           ผูก port เข้ากับ adapter
     modules/role/              role, permission และสิทธิ์ของ user (โครงเดียวกับ modules/user)
+    modules/credential/        รหัสผ่าน, session, จำกัดการ login
 libs/
   auth/        JwtAuthModule, @Public(), ตัวเลือก sign / verify ของ JWT
   common/      AppError, ทะเบียน error_code, ทะเบียน module / permission (TypeScript ล้วน)
   contracts/   ชื่อ queue, message pattern, DTO ที่ใช้ร่วมกันระหว่าง app
   database/    DatabaseModule.forRoot(), databaseOptions() (อ่าน DB_*)
   logging/     LoggingModule.forRoot() (nestjs-pino)
-  messaging/   MessagingModule, RpcClient, Microservice.start(), RpcExceptionFilter
+  messaging/   MessagingModule, RpcClient, Microservice.start()
   validation/  AppValidationPipe
 ```
 
@@ -138,42 +140,68 @@ LOG_PRETTY=true
 ## ลองเรียก API
 
 ```bash
-curl -X POST http://127.0.0.1:3000/api/v1/users \
+curl -X POST http://127.0.0.1:3000/api/v1/auth/register \
   -H 'content-type: application/json' \
   -d '{"email":"ann@example.com","first_name":"Ann","last_name":"Lee","password":"change-me-123"}'
 
 curl -X POST http://127.0.0.1:3000/api/v1/auth/login \
   -H 'content-type: application/json' \
   -d '{"email":"ann@example.com","password":"change-me-123"}'
-# { "access_token": "...", "token_type": "Bearer", "expires_in": 3600 }
+# { "access_token": "...", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "..." }
 
 AUTH='authorization: Bearer <access_token>'
 curl -H "$AUTH" 'http://127.0.0.1:3000/api/v1/users?page=1&limit=10'
-curl -H "$AUTH" http://127.0.0.1:3000/api/v1/users/me      # เจ้าของ token
+curl -H "$AUTH" http://127.0.0.1:3000/api/v1/auth/me       # เจ้าของ token
 curl -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>
-curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id> \
+curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/auth/me \
   -H 'content-type: application/json' \
   -d '{"first_name":"Anna"}'
-curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id> \
+curl -X PATCH -H "$AUTH" http://127.0.0.1:3000/api/v1/auth/me \
   -H 'content-type: application/json' \
   -d '{"is_active":false}'                                        # ปิดใช้งานตัวเอง
 curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต้องเป็น ADMIN หรือ SYSTEM
 ```
 
 - `GET /users` รับ `page` (1), `limit` (10, สูงสุด 100) และ `pagination` (true) ตอบ `{ result, count, page, limit, page_count }` ถ้า `pagination=false` จะคืนทุกแถว
-- `password` เก็บเป็น scrypt hash ไม่อยู่ใน response และแก้ผ่าน PATCH ไม่ได้
+- `password` เก็บเป็น scrypt hash ไม่อยู่ใน response และแก้ผ่าน PATCH ไม่ได้ ใช้ `/auth/password/change`
 - `DELETE` เป็น soft delete (`deleted_at`) email ของ user ที่ลบแล้วสมัครใหม่ได้
 
 - ทุก endpoint ขึ้นต้นด้วย `/api/v1` ถ้าต้องการ version อื่นให้ใส่ `@Version('2')` ที่ method หรือ `@Controller({ path, version: '2' })`
 - Swagger UI: http://127.0.0.1:3000/api/v1/docs (JSON: `/api/v1/docs-json`)
 
+## Route
+
+| Path | หน้าที่ | ใครเรียกได้ |
+|---|---|---|
+| `POST /auth/register` | สมัครสมาชิก | ทุกคน |
+| `POST /auth/login`, `/auth/refresh`, `/auth/logout` | token และ session | ทุกคน |
+| `GET`, `PATCH /auth/me` | ดู / แก้ / ปิดใช้งานบัญชีตัวเอง | ผู้ที่ login |
+| `GET /auth/me/menus` | เมนูและสิทธิ์ของตัวเอง | ผู้ที่ login |
+| `POST /auth/password/change` | เปลี่ยนรหัสผ่าน | ผู้ที่ login |
+| `/users` | จัดการ user | ตาม permission |
+| `/roles`, `/modules`, `/users/:id/roles` | จัดการสิทธิ์ | SYSTEM |
+
+บัญชีของผู้เรียกเองอยู่ใต้ `/auth` เท่านั้น `/users` ไม่มีข้อยกเว้นให้เจ้าของบัญชี
+
 ## Authentication
 
-`POST /auth/login` คืน access token เป็น JWT (RS256) อายุ 1 ชั่วโมง ผู้ตรวจใช้แค่ public key จึงตรวจได้เองโดยไม่ต้องเรียก auth-service
+`POST /auth/login` คืน access token เป็น JWT (RS256) อายุ 1 ชั่วโมง และ refresh token อายุ 30 วัน ผู้ตรวจใช้แค่ public key จึงตรวจได้เองโดยไม่ต้องเรียก auth-service
 
-ทุก endpoint ของ api-gateway ต้องมี token ยกเว้นที่ใส่ `@Public()` (ตอนนี้คือ `POST /users`, login และ JWKS) endpoint ใหม่จึงถูกป้องกันเสมอ
+ทุก endpoint ของ api-gateway ต้องมี token ยกเว้นที่ใส่ `@Public()` (ตอนนี้คือ register, login, refresh, logout และ JWKS) endpoint ใหม่จึงถูกป้องกันเสมอ
 
-ค่าที่ผู้ตรวจต้องเช็ก: `alg` = `RS256`, `iss` = `auth-service`, `aud` = `idea` และ `exp` ส่วน `sub` คือ user id
+ค่าที่ผู้ตรวจต้องเช็ก: `alg` = `RS256`, `iss` = `auth-service`, `aud` = `idea` และ `exp` ส่วน `sub` คือ user id และ `sid` คือ session id
+
+### Session
+
+- login 1 ครั้ง = 1 session ใน database เก็บเฉพาะ SHA-256 ของ refresh token
+- `POST /auth/refresh` ส่ง `{ "refresh_token" }` ได้ access token ใหม่ refresh token ตัวเดิมใช้ต่อได้จนครบ 30 วัน (ไม่ rotate) จึงเรียกพร้อมกันได้
+- `POST /auth/logout` ส่ง `{ "refresh_token" }` gateway ตรวจ session ทุก request ดังนั้น access token ของ session นั้นใช้กับ gateway ไม่ได้ทันที app หรือ repo อื่นที่ตรวจแค่ JWT จะไม่รู้จนกว่า token หมดอายุ
+
+### รหัสผ่าน
+
+- เปลี่ยนรหัสผ่าน: session อื่นทั้งหมดจบ session ที่เรียกยังอยู่
+- ใส่รหัสผ่านผิดได้ 10 ครั้งต่อ email ใน 15 นาที เกินแล้วได้ 429 แม้รหัสผ่านถูก
+- ไม่จำกัดตาม IP เพราะ request จากเว็บมาจาก IP ของ Next.js server ทั้งหมด ให้จำกัดที่ reverse proxy หน้าเว็บ
 
 ## Authorization (RBAC)
 
@@ -192,7 +220,7 @@ curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต�
 - permission ผูกกับ module (= เมนู) ชื่อเป็น `<module>:<action>` เช่น `user:read` user เห็นเมนูของ module ที่เปิดอยู่และตัวเองมี permission อย่างน้อยหนึ่งตัว
 - โค้ดอ้างถึง role `SYSTEM` และ `USER` ด้วย id คงที่ (`libs/common/src/access.ts`) USER ลบไม่ได้
 - `role:manage` เป็นของ SYSTEM เท่านั้น มอบให้ role อื่นไม่ได้
-- `SYSTEM` ผ่านทุกการตรวจสิทธิ์ และ API ไม่แสดง role นี้กับ user ที่ถืออยู่ให้ใครเห็น รวมถึง SYSTEM คนอื่น: ไม่อยู่ใน `GET /roles`, `GET /users` และ `count` และตอบ 404 เมื่ออ้างถึงด้วย id เห็นได้แค่บัญชีของตัวเอง (`GET /users/me`)
+- `SYSTEM` ผ่านทุกการตรวจสิทธิ์ และ API ไม่แสดง role นี้กับ user ที่ถืออยู่ให้ใครเห็น รวมถึง SYSTEM คนอื่น: ไม่อยู่ใน `GET /roles`, `GET /users` และ `count` และตอบ 404 เมื่ออ้างถึงด้วย id เห็นได้แค่บัญชีของตัวเอง (`GET /auth/me`)
 - มอบหรือถอน `SYSTEM` ผ่าน API ไม่ได้ ต้องทำใน database (คำสั่งด้านล่าง)
 - สมัครด้วย email ของ user ที่เป็น SYSTEM ยังได้ 409 เหมือน email อื่นที่ถูกใช้แล้ว จึงควรใช้ email ที่เดาไม่ได้
 - ไม่มีใครลบตัวเองได้ ให้ปิดใช้งานแทน ผู้ที่ปิดแล้ว login ไม่ได้ SYSTEM เปิดคืนได้ด้วย `PATCH {"is_active":true}`
@@ -204,7 +232,7 @@ curl -X DELETE -H "$AUTH" http://127.0.0.1:3000/api/v1/users/<id>    # 204, ต�
 yarn typeorm query "INSERT INTO user_roles (user_id, role_id) SELECT id, '00000000-0000-7000-8000-000000000001' FROM users WHERE email = 'ann@example.com' AND deleted_at IS NULL RETURNING user_id"
 ```
 
-เมนูของผู้ที่ login อยู่ (ทุก role เรียกได้): `GET /users/me/menus` ตอบ `[{ "code": "user", "name": "Users", "permissions": ["user:read"] }]`
+เมนูของผู้ที่ login อยู่ (ทุก role เรียกได้): `GET /auth/me/menus` ตอบ `[{ "code": "user", "name": "Users", "permissions": ["user:read"] }]`
 
 SYSTEM จัดการ role ผ่าน API:
 
@@ -224,7 +252,7 @@ SYSTEM จัดการ role ผ่าน API:
 1 module = 1 เมนู ลงทะเบียนใน `APP_MODULES` (`libs/common/src/access.ts`) user-service คัดลอกลงตาราง `modules` และ `permissions` ทุกครั้งที่ start ไม่ต้องเขียน migration
 
 - module ใหม่เริ่มที่ปิด จึง deploy โค้ดไปก่อนได้ SYSTEM เปิดเมื่อพร้อม มีผลทันทีไม่ต้อง deploy ใหม่
-- module ที่ปิด: ไม่อยู่ใน `GET /users/me/menus` และทุก endpoint ตอบ 404 รวมถึงกับ SYSTEM มีแค่ `GET /modules` ที่ยังแสดง เพื่อให้ SYSTEM เตรียมสิทธิ์และเปิดได้
+- module ที่ปิด: ไม่อยู่ใน `GET /auth/me/menus` และทุก endpoint ตอบ 404 รวมถึงกับ SYSTEM มีแค่ `GET /modules` ที่ยังแสดง เพื่อให้ SYSTEM เตรียมสิทธิ์และเปิดได้
 - `user` และ `role` เป็น core ปิดไม่ได้
 - เอา module ออกจากโค้ดแล้วแถวใน database ยังอยู่ (แต่ไม่แสดง) เพื่อให้ rollback แล้วสิทธิ์ของ role ไม่หาย
 
@@ -295,6 +323,7 @@ payload.sub; // user id
 |---|---|
 | 40 | 400 |
 | 41 | 401 |
+| 42 | 429 (ไม่ใช่ 49 เพราะซ้ำกับ 409) |
 | 43 | 403 |
 | 44 | 404 |
 | 49 | 409 |
@@ -303,7 +332,7 @@ payload.sub; // user id
 | 54 | 504 |
 
 `DD` คือชนิดข้อมูล กำหนดแยกในแต่ละ module โดย `00` = ไม่เจาะจง
-Auth: `01` email / password, `02` access token, `03` permission
+Auth: `01` email / password, `02` access token, `03` permission, `04` refresh token, `06` รหัสผ่านปัจจุบัน
 User: `01` email, `02` first_name / last_name, `03` id, `04` password
 Role: `01` ชื่อ role, `02` permission, `03` user ที่ใช้ role, `04` id
 Module: `01` code
@@ -330,6 +359,19 @@ yarn migration:generate apps/user-service/src/database/migrations/<Name>
 migration ไม่รันอัตโนมัติตอน app start ต้องรัน `yarn migration:run` ก่อน deploy
 ไฟล์ migration เป็น JavaScript (CommonJS) ไฟล์ `.js` ใน `apps/user-service/src/database/migrations/` ถูกโหลดอัตโนมัติ ไม่ต้องลงทะเบียน
 
+## Docker
+
+`Dockerfile` เดียวใช้ได้ทุก app เลือกด้วย `APP`
+
+```bash
+docker build --build-arg APP=api-gateway -t api-gateway .
+docker build --target migrate -t migrate .     # image สำหรับรัน migration ก่อน deploy
+```
+
+image ไม่มี env file ต้องส่งตัวแปรตอนรัน
+
+บน Apple Silicon ให้ `unset DOCKER_DEFAULT_PLATFORM` ก่อน build สำหรับ local และ build ทีละ image ส่วน image แบบ amd64 ให้ build บนเครื่อง amd64 หรือ CI
+
 ## เพิ่ม service ใหม่
 
 1. `yarn nest g app <name>` แล้วจัดโฟลเดอร์ตาม `user-service` จากนั้นแก้สิ่งที่ generator ทำไม่ครบ:
@@ -345,6 +387,7 @@ migration ไม่รันอัตโนมัติตอน app start ต�
 ## ข้อจำกัดปัจจุบัน
 
 - RabbitMQ ใช้ auto-ack เหมาะกับ request/reply เท่านั้น ถ้าเพิ่ม event ต้องใช้ manual ack และ dead-letter queue
-- ยังไม่มี refresh token / logout
-- login ยังไม่จำกัดจำนวนครั้งที่ลอง
-- ยังไม่มี health check และ Dockerfile ของแต่ละ app
+- ใครก็ทำให้ email หนึ่ง login ไม่ได้ชั่วคราว (15 นาที) ได้ ด้วยการใส่รหัสผ่านผิดซ้ำ ๆ
+- ยังไม่มีทางกู้บัญชีเมื่อลืมรหัสผ่าน และ admin ตั้งรหัสผ่านให้ user ไม่ได้
+- เปลี่ยน email ไม่ต้องยืนยันรหัสผ่านหรือ email ใหม่ ต้องแก้ก่อนเพิ่มการกู้รหัสผ่านผ่าน email ไม่อย่างนั้นผู้ที่ได้ access token ไปจะยึดบัญชีได้
+- ยังไม่มี health check ของแต่ละ app

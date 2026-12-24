@@ -121,6 +121,12 @@ export class SetModuleEnabledMessage extends SetModuleEnabledDto {
   code: string;
 }
 
+/** Asks for the access of a user, within a session that must still be open. */
+export interface AccessQuery {
+  user_id: string;
+  session_id: string;
+}
+
 export interface UserAccess {
   is_system: boolean;
   permissions: string[];

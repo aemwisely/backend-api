@@ -6,8 +6,13 @@ export const AUTH_QUEUE = 'auth_queue';
 
 export const AuthPatterns = {
   login: 'auth.login',
+  refresh: 'auth.refresh',
+  logout: 'auth.logout',
 } as const;
 
+const invalidRefresh = {
+  context: { errorCode: Errors.auth.invalidRefreshToken },
+};
 const invalid = { context: { errorCode: Errors.auth.invalidLogin } };
 
 export class LoginDto {
@@ -24,6 +29,14 @@ export class LoginDto {
   password: string;
 }
 
+export class RefreshTokenDto {
+  @ApiProperty()
+  @IsString(invalidRefresh)
+  @IsNotEmpty(invalidRefresh)
+  @MaxLength(128, invalidRefresh)
+  refresh_token: string;
+}
+
 export class TokenResponse {
   @ApiProperty()
   access_token: string;
@@ -33,4 +46,9 @@ export class TokenResponse {
 
   @ApiProperty({ type: 'integer', description: 'Seconds' })
   expires_in: number;
+}
+
+export class LoginResponse extends TokenResponse {
+  @ApiProperty({ description: 'Valid for 30 days, or until the session ends' })
+  refresh_token: string;
 }

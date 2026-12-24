@@ -7,11 +7,23 @@ import {
   Post,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { jwks, Public } from '@app/auth';
-import { AuthPatterns, LoginDto, TokenResponse } from '@app/contracts';
+import {
+  AuthPatterns,
+  LoginDto,
+  LoginResponse,
+  RefreshTokenDto,
+  TokenResponse,
+} from '@app/contracts';
 import { RpcClient } from '@app/messaging';
 
+/** Tokens and sessions. */
 @ApiTags('auth')
 @Public()
 @Controller('auth')
@@ -27,9 +39,24 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ type: TokenResponse })
-  async login(@Body() dto: LoginDto): Promise<TokenResponse> {
+  @ApiOkResponse({ type: LoginResponse })
+  async login(@Body() dto: LoginDto): Promise<LoginResponse> {
     return this.auth.send(AuthPatterns.login, dto);
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: TokenResponse })
+  async refresh(@Body() dto: RefreshTokenDto): Promise<TokenResponse> {
+    return this.auth.send(AuthPatterns.refresh, dto);
+  }
+
+  // Public: an expired access token must not keep anyone from logging out.
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse()
+  async logout(@Body() dto: RefreshTokenDto): Promise<void> {
+    await this.auth.send<void>(AuthPatterns.logout, dto);
   }
 
   @Get('.well-known/jwks.json')

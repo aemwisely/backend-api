@@ -29,6 +29,7 @@ export class TypeOrmRoleRepository extends RoleRepository {
 
   async findAccess(
     userId: string,
+    sessionId: string,
   ): Promise<{ role_ids: string[]; permissions: string[] } | null> {
     const rows = await this.orm.query<
       { role_ids: string[]; permissions: string[] }[]
@@ -40,8 +41,10 @@ export class TypeOrmRoleRepository extends RoleRepository {
          LEFT JOIN roles r ON r.id = ur.role_id AND r.is_active
          LEFT JOIN role_permissions rp ON rp.role_id = r.id
         WHERE u.id = $1 AND u.deleted_at IS NULL AND u.is_active
+          AND EXISTS (SELECT 1 FROM sessions s
+                       WHERE s.id = $2 AND s.user_id = u.id AND s.expires_at > now())
         GROUP BY u.id`,
-      [userId],
+      [userId, sessionId],
     );
     return rows[0] ?? null;
   }

@@ -50,10 +50,13 @@ export class AccessGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthorizedRequest>();
-    const userId = request.user.sub;
+    const { sub: userId, sid } = request.user;
     request.access = new Access(
       userId,
-      await this.users.send<UserAccess>(RolePatterns.getAccess, userId),
+      await this.users.send<UserAccess>(RolePatterns.getAccess, {
+        user_id: userId,
+        session_id: sid,
+      }),
     );
 
     if (module) request.access.assertModule(module);

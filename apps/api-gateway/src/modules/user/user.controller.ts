@@ -7,24 +7,18 @@ import {
   HttpStatus,
   Param,
   Patch,
-  Post,
   Query,
   Req,
 } from '@nestjs/common';
 import {
-  ApiCreatedResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { Public } from '@app/auth';
 import { AppError, Errors, Permissions } from '@app/common';
 import {
   CommonFilter,
-  CreateUserDto,
-  MenuResponse,
-  RolePatterns,
   UpdateUserDto,
   UserListResponse,
   UserPatterns,
@@ -35,17 +29,14 @@ import type { AuthorizedRequest } from '../../common/access/access';
 import { RequirePermission } from '../../common/access/access.guard';
 import { userIdPipe } from '../../common/id.pipe';
 
+/**
+ * Manages users, so every endpoint needs a permission. The caller's own account is
+ * under /auth. SYSTEM users are never found here.
+ */
 @ApiTags('users')
 @Controller('users')
 export class UserController {
   constructor(private readonly users: RpcClient) {}
-
-  @Public()
-  @Post()
-  @ApiCreatedResponse({ type: UserResponse })
-  async create(@Body() dto: CreateUserDto): Promise<UserResponse> {
-    return this.users.send(UserPatterns.create, dto);
-  }
 
   @RequirePermission(Permissions.userRead)
   @Get()
@@ -57,50 +48,29 @@ export class UserController {
     });
   }
 
-  // Must stay above ':id', which would otherwise match "me".
-  @Get('me')
-  @ApiOkResponse({ type: UserResponse })
-  async me(@Req() { user }: AuthorizedRequest): Promise<UserResponse> {
-    return this.users.send(UserPatterns.findById, {
-      id: user.sub,
-      include_system: true,
-    });
-  }
-
-  /** The menus to show the caller, each with the permissions the caller has on it. */
-  @Get('me/menus')
-  @ApiOkResponse({ type: [MenuResponse] })
-  async myMenus(@Req() { user }: AuthorizedRequest): Promise<MenuResponse[]> {
-    return this.users.send(RolePatterns.getUserMenus, user.sub);
-  }
-
+  @RequirePermission(Permissions.userRead)
   @Get(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponse })
-  async findById(
-    @Req() { access }: AuthorizedRequest,
-    @Param('id', userIdPipe) id: string,
-  ): Promise<UserResponse> {
-    if (!access.isSelf(id)) access.assertCan(Permissions.userRead);
+  async findById(@Param('id', userIdPipe) id: string): Promise<UserResponse> {
     return this.users.send(UserPatterns.findById, {
       id,
-      include_system: access.isSelf(id),
+      include_system: false,
     });
   }
 
+  @RequirePermission(Permissions.userUpdate)
   @Patch(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: UserResponse })
   async update(
-    @Req() { access }: AuthorizedRequest,
     @Param('id', userIdPipe) id: string,
     @Body() dto: UpdateUserDto,
   ): Promise<UserResponse> {
-    if (!access.isSelf(id)) access.assertCan(Permissions.userUpdate);
     return this.users.send(UserPatterns.update, {
       ...dto,
       id,
-      include_system: access.isSelf(id),
+      include_system: false,
     });
   }
 

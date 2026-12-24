@@ -5,7 +5,6 @@ import { DeleteUserUseCase } from './application/delete-user.use-case';
 import { GetUserUseCase } from './application/get-user.use-case';
 import { ListUsersUseCase } from './application/list-users.use-case';
 import { UpdateUserUseCase } from './application/update-user.use-case';
-import { VerifyCredentialsUseCase } from './application/verify-credentials.use-case';
 import { UserRepository } from './domain/user.repository';
 import { TypeOrmUserRepository } from './infrastructure/persistence/typeorm-user.repository';
 import { UserOrmEntity } from './infrastructure/persistence/user.orm-entity';
@@ -20,8 +19,8 @@ import { UserController } from './presentation/user.controller';
     GetUserUseCase,
     UpdateUserUseCase,
     DeleteUserUseCase,
-    VerifyCredentialsUseCase,
     { provide: UserRepository, useClass: TypeOrmUserRepository },
   ],
+  exports: [UserRepository],
 })
 export class UserModule {}
