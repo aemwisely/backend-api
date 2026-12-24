@@ -14,11 +14,13 @@ export class LoggingModule {
             pinoHttp: {
               base: { service },
               level: config.get<string>('LOG_LEVEL') ?? 'info',
+
+              autoLogging: false,
               redact: [
                 'req.headers.authorization',
                 'req.headers.cookie',
                 'res.headers["set-cookie"]',
-                // Database errors carry query values (user data).
+
                 'err.parameters',
                 'err.driverError',
                 'err.detail',
